@@ -57,11 +57,16 @@
 | **Apple App Store Reviews, Ratings & Bug Signals API** | Mobile / ASO | [Run on Apify](https://apify.com/link?actor=ultrathink-labs/appstore-reviews-intelligence) |
 | **GitHub High-Velocity Repos & Maintainer Leads API** | DevTools / VC | [Run on Apify](https://apify.com/link?actor=ultrathink-labs/github-repo-leads-velocity) |
 | **ArXiv AI Research Papers & GitHub Code Extractor** | AI Research / RAG | [Run on Apify](https://apify.com/link?actor=ultrathink-labs/arxiv-ai-papers-digest) |
+| **Website Contact Email & Tech Stack Extractor** | B2B Leads / Enrichment | [Run on Apify](https://apify.com/link?actor=ultrathink-labs/website-contact-email-tech-extractor) |
+| **Technical SEO & `/llms.txt` GEO Auditor Pro** | SEO / AI Search | [Run on Apify](https://apify.com/link?actor=ultrathink-labs/technical-seo-audit-pro) |
+| **Podcast Leads & Transcript Finder (`<itunes:email>`)** | PR / Podcast Outreach | [Run on Apify](https://apify.com/link?actor=ultrathink-labs/podcast-leads-transcript-finder) |
+| **Shopify Store Catalog, Pricing & App Stack Intel** | Ecommerce / DTC | [Run on Apify](https://apify.com/link?actor=ultrathink-labs/shopify-store-catalog-intel) |
+| **Substack Newsletter Archive & Engagement Extractor** | Content / RAG / Media | [Run on Apify](https://apify.com/link?actor=ultrathink-labs/substack-newsletter-extractor) |
 | **Tender & Procurement Feed Normalizer** | Procurement / B2B | [Run on Apify](https://apify.com/link?actor=ultrathink-labs/tender-feed-normalizer) |
 | **Deployer Reputation — Supplied-edge Heuristic** | Web3 Risk | [Run on Apify](https://apify.com/link?actor=ultrathink-labs/deployer-reputation-heuristic) |
 
 ### Staged & 6-Tier PPE-Activated Rollout Queue (Cloud-Verified at `128 MB`)
-- **Wave 1 (Days 2–4 Automated Drip):** `website-contact-email-tech-extractor`, `technical-seo-audit-pro`, `podcast-leads-transcript-finder`, `shopify-store-catalog-intel`, `substack-newsletter-extractor`, `steam-games-reviews-intel`, `internet-archive-wayback-intel`, `hackernews-ai-trends-intel`, `sec-edgar-insider-clusters`, `kalshi-lip-intelligence`, `defi-liquidation-radar`, `biotech-fda-catalyst-radar`, `openfda-drug-device-recalls`, `federal-register-rules-monitor`, `onchain-proxy-upgrade-tracker`
+- **Wave 1 (Days 3–4 Automated Drip — `10` remaining of `20`):** `steam-games-reviews-intel`, `internet-archive-wayback-intel`, `hackernews-ai-trends-intel`, `sec-edgar-insider-clusters`, `kalshi-lip-intelligence`, `defi-liquidation-radar`, `biotech-fda-catalyst-radar`, `openfda-drug-device-recalls`, `federal-register-rules-monitor`, `onchain-proxy-upgrade-tracker`
 - **Wave 2 (Cross-Nation Arbitrage Fleet):** `taiwan-semiconductor-monthly-revenue`, `us-uk-hts-tariff-duty-api`, `eu-ted-procurement-tenders`, `eu-latam-kyb-company-registry`, `eu-ctis-global-recalls-radar`, `eu-einvoice-eudr-compliance-pro`, `spain-boe-china-modelscope-intel`
 
 ---
