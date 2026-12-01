@@ -7,7 +7,7 @@
   "variable": [
     {
       "key": "BASE_URL",
-      "value": "https://api.ultrathink-labs.example"
+      "value": "https://ultrathink-api-gateway.ijgc1020pr.workers.dev"
     },
     {
       "key": "ULTRATHINK_API_KEY",

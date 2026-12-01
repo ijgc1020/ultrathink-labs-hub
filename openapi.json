@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "https://api.ultrathink-labs.example",
+      "url": "https://ultrathink-api-gateway.ijgc1020pr.workers.dev",
       "description": "Replace with your Render / Fly.io / Cloudflare URL"
     }
   ],
