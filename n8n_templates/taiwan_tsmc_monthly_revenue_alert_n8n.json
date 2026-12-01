@@ -1,0 +1,245 @@
+{
+  "name": "Taiwan Semiconductor (TSMC/Foxconn/AI Supply Chain) Monthly Revenue Alert (Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Taiwan TWSE AI Supply-Chain Monthly Revenue — Quickstart (2 mins)\n1. Set n8n environment variables: `APIFY_TOKEN` (from Apify Console -> Integrations) and `WEBHOOK_ALERT_URL` (Slack/Discord/Telegram incoming webhook).\n2. Optional: Set `ARCHIVE_WEBHOOK_URL` to log all scored items into Airtable, Notion, or your CRM.\n3. Runs pure-HTTP Actor `ultrathink-labs/taiwan-semiconductor-monthly-revenue` at 128 MB RAM (~$0.001–$0.003 per run).",
+        "height": 220,
+        "width": 460
+      },
+      "id": "note1-twse",
+      "name": "Setup & Credentials Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Signal Scoring & Filtering Logic\nFlags TSMC, Foxconn, MediaTek, Quanta & Wiwynn whenever monthly revenue beats +15% YoY or drops -10% YoY.\n- **True branch:** High-priority signals format into an executive Slack/Discord alert AND archive.\n- **False branch:** Lower-priority records bypass alert noise and archive silently if desired.",
+        "height": 200,
+        "width": 460
+      },
+      "id": "note2-twse",
+      "name": "Customization & Scoring Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        700,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "trig-twse",
+      "name": "Daily TWSE Filing Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~taiwan-semiconductor-monthly-revenue/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"symbols\": [\"2330\", \"2317\", \"2454\", \"2382\", \"6669\", \"2308\", \"3711\"], \"maxRecords\": 25}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "apify-twse",
+      "name": "Fetch Normalized TWSE Monthly Revenue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(i=>{const j=i.json; const yoy=Number(j.yoy_change_pct||0); const mom=Number(j.mom_change_pct||0); const score=Math.round(Math.abs(yoy)+Math.abs(mom)); return {json:{...j,_priority_score:score,_high_priority:yoy>=15 || yoy<=-10}};});"
+      },
+      "id": "code-twse",
+      "name": "Deduplicate & Compute Priority Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json._high_priority === true }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-twse",
+      "name": "Filter High-Priority Signals",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        960,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "msg",
+              "name": "alert_text",
+              "type": "string",
+              "value": "={{ \"TWSE Supply-Chain Signal (\" + $json.period_iso + \"): \" + $json.company_name_en + \" (\" + $json.ticker + \") | YoY \" + $json.yoy_change_pct + \"% | MoM \" + $json.mom_change_pct + \"% | Rev NT$\" + Math.round($json.monthly_revenue_twd_thousands/1000) + \"M\" }}"
+            },
+            {
+              "id": "sev",
+              "name": "priority_score",
+              "type": "number",
+              "value": "={{ $json._priority_score }}"
+            },
+            {
+              "id": "src",
+              "name": "source_actor",
+              "type": "string",
+              "value": "ultrathink-labs/taiwan-semiconductor-monthly-revenue"
+            }
+          ]
+        }
+      },
+      "id": "fmt-twse",
+      "name": "Format Executive Alert Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1220,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\": $json.alert_text, \"priority_score\": $json.priority_score, \"source\": $json.source_actor}"
+      },
+      "id": "wh-twse",
+      "name": "Send Instant Slack / Discord / Telegram Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1480,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ARCHIVE_WEBHOOK_URL || $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"event\": \"audit_archive\", \"actor\": \"ultrathink-labs/taiwan-semiconductor-monthly-revenue\", \"record\": $json}"
+      },
+      "id": "arch-twse",
+      "name": "Log Full Record to CRM / Data Warehouse",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1480,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "Daily TWSE Filing Check": {
+      "main": [
+        [
+          {
+            "node": "Fetch Normalized TWSE Monthly Revenue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Normalized TWSE Monthly Revenue": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate & Compute Priority Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate & Compute Priority Score": {
+      "main": [
+        [
+          {
+            "node": "Filter High-Priority Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter High-Priority Signals": {
+      "main": [
+        [
+          {
+            "node": "Format Executive Alert Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Executive Alert Payload": {
+      "main": [
+        [
+          {
+            "node": "Send Instant Slack / Discord / Telegram Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

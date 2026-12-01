@@ -1,0 +1,245 @@
+{
+  "name": "Daily EU TED v3 (27 Nations) & UK Public Procurement Tender Radar (Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## EU TED v3 & UK Find a Tender B2G Radar — Quickstart (2 mins)\n1. Set n8n environment variables: `APIFY_TOKEN` (from Apify Console -> Integrations) and `WEBHOOK_ALERT_URL` (Slack/Discord/Telegram incoming webhook).\n2. Optional: Set `ARCHIVE_WEBHOOK_URL` to log all scored items into Airtable, Notion, or your CRM.\n3. Runs pure-HTTP Actor `ultrathink-labs/eu-ted-procurement-tenders` at 128 MB RAM (~$0.001–$0.003 per run).",
+        "height": 220,
+        "width": 460
+      },
+      "id": "note1-ted",
+      "name": "Setup & Credentials Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Signal Scoring & Filtering Logic\nMonitors EU TED v3 (27 nations) and UK Find a Tender daily for matching IT/software/consulting B2G RFPs.\n- **True branch:** High-priority signals format into an executive Slack/Discord alert AND archive.\n- **False branch:** Lower-priority records bypass alert noise and archive silently if desired.",
+        "height": 200,
+        "width": 460
+      },
+      "id": "note2-ted",
+      "name": "Customization & Scoring Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        700,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 24
+            }
+          ]
+        }
+      },
+      "id": "trig-ted",
+      "name": "Daily Procurement Scan",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~eu-ted-procurement-tenders/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"countries\": [\"DEU\", \"FRA\", \"NLD\"], \"keyword\": \"software\", \"includeUkFindATender\": true, \"daysBack\": 3, \"maxNotices\": 25}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "apify-ted",
+      "name": "Fetch EU TED & UK Tenders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const seen=new Set(); return $input.all().filter(i=>{const id=i.json.publication_number; if(seen.has(id)) return false; seen.add(id); return true;}).map(i=>{const j=i.json; const hasDead=Boolean(j.deadline_date); return {json:{...j,_priority_score:hasDead?80:50,_high_priority:true}};});"
+      },
+      "id": "code-ted",
+      "name": "Deduplicate & Compute Priority Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json._high_priority === true }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-ted",
+      "name": "Filter High-Priority Signals",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        960,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "msg",
+              "name": "alert_text",
+              "type": "string",
+              "value": "={{ \"New Gov Tender [\" + $json.buyer_country + \"]: \" + $json.title + \" | Buyer: \" + $json.buyer_name + \" | Deadline: \" + ($json.deadline_date||\"Check notice\") + \" | \" + $json.notice_url }}"
+            },
+            {
+              "id": "sev",
+              "name": "priority_score",
+              "type": "number",
+              "value": "={{ $json._priority_score }}"
+            },
+            {
+              "id": "src",
+              "name": "source_actor",
+              "type": "string",
+              "value": "ultrathink-labs/eu-ted-procurement-tenders"
+            }
+          ]
+        }
+      },
+      "id": "fmt-ted",
+      "name": "Format Executive Alert Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1220,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\": $json.alert_text, \"priority_score\": $json.priority_score, \"source\": $json.source_actor}"
+      },
+      "id": "wh-ted",
+      "name": "Send Instant Slack / Discord / Telegram Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1480,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ARCHIVE_WEBHOOK_URL || $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"event\": \"audit_archive\", \"actor\": \"ultrathink-labs/eu-ted-procurement-tenders\", \"record\": $json}"
+      },
+      "id": "arch-ted",
+      "name": "Log Full Record to CRM / Data Warehouse",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1480,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "Daily Procurement Scan": {
+      "main": [
+        [
+          {
+            "node": "Fetch EU TED & UK Tenders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch EU TED & UK Tenders": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate & Compute Priority Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate & Compute Priority Score": {
+      "main": [
+        [
+          {
+            "node": "Filter High-Priority Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter High-Priority Signals": {
+      "main": [
+        [
+          {
+            "node": "Format Executive Alert Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Executive Alert Payload": {
+      "main": [
+        [
+          {
+            "node": "Send Instant Slack / Discord / Telegram Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

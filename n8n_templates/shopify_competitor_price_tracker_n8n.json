@@ -1,25 +1,55 @@
 {
-  "name": "Shopify Competitor Product Pricing & Installed App-Stack Tracker (Powered by Apify)",
+  "name": "Shopify Competitor Discount, Stock & App-Stack Monitor (Apify)",
   "nodes": [
     {
       "parameters": {
-        "content": "## Shopify Competitor Pricing & App-Stack Monitor\n**Setup (2 mins):**\n1. Set `APIFY_TOKEN` and `WEBHOOK_ALERT_URL`.\n2. List competitor Shopify store domains in `storeUrls`.\n3. Extracts SKUs, discount ratios, stock status, AND detects installed apps (Klaviyo, Recharge, Yotpo, Gorgias, Judge.me) via `ultrathink-labs/shopify-store-catalog-intel`.",
-        "height": 210,
-        "width": 440
+        "content": "## Shopify Competitor Price & App-Stack Radar — Quickstart (2 mins)\n1. Set n8n environment variables: `APIFY_TOKEN` (from Apify Console -> Integrations) and `WEBHOOK_ALERT_URL` (Slack/Discord/Telegram incoming webhook).\n2. Optional: Set `ARCHIVE_WEBHOOK_URL` to log all scored items into Airtable, Notion, or your CRM.\n3. Runs pure-HTTP Actor `ultrathink-labs/shopify-store-catalog-intel` at 128 MB RAM (~$0.001–$0.003 per run).",
+        "height": 220,
+        "width": 460
       },
-      "id": "note-shopify",
-      "name": "Setup Guide",
+      "id": "note1-shop",
+      "name": "Setup & Credentials Guide",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [160, 40]
+      "position": [
+        160,
+        40
+      ]
     },
     {
-      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 24 }] } },
-      "id": "cron-shopify",
+      "parameters": {
+        "content": "## Signal Scoring & Filtering Logic\nAlerts whenever a competitor runs >=15% markdowns or goes out of stock, plus captures their installed Shopify apps.\n- **True branch:** High-priority signals format into an executive Slack/Discord alert AND archive.\n- **False branch:** Lower-priority records bypass alert noise and archive silently if desired.",
+        "height": 200,
+        "width": 460
+      },
+      "id": "note2-shop",
+      "name": "Customization & Scoring Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        700,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 24
+            }
+          ]
+        }
+      },
+      "id": "trig-shop",
       "name": "Daily Catalog Snapshot",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [200, 320]
+      "position": [
+        180,
+        320
+      ]
     },
     {
       "parameters": {
@@ -27,13 +57,86 @@
         "url": "https://api.apify.com/v2/acts/ultrathink-labs~shopify-store-catalog-intel/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\"storeUrls\": [\"colourpop.com\"], \"maxProductsPerStore\": 50, \"includeStoreAppStack\": true}"
+        "jsonBody": "{\"storeUrls\": [\"colourpop.com\"], \"maxProductsPerStore\": 50, \"includeStoreAppStack\": true}",
+        "options": {
+          "timeout": 60000
+        }
       },
-      "id": "apify-shopify",
-      "name": "Extract Competitor SKUs & Apps",
+      "id": "apify-shop",
+      "name": "Extract Competitor SKUs & App Stack",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [460, 320]
+      "position": [
+        440,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const seen=new Set(); return $input.all().filter(i=>{const k=i.json.store_domain+':'+i.json.product_id; if(seen.has(k)) return false; seen.add(k); return true;}).map(i=>{const j=i.json; const disc=Number(j.discount_pct||0); const score=disc+(j.in_stock===false?30:0); return {json:{...j,_priority_score:score,_high_priority:disc>=15 || j.in_stock===false}};});"
+      },
+      "id": "code-shop",
+      "name": "Deduplicate & Compute Priority Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json._high_priority === true }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-shop",
+      "name": "Filter High-Priority Signals",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        960,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "msg",
+              "name": "alert_text",
+              "type": "string",
+              "value": "={{ \"Shopify Move (\" + $json.store_domain + \"): \" + $json.title + \" | $\" + $json.price_min_usd + \" (Discount \" + $json.discount_pct + \"%, InStock=\" + $json.in_stock + \") | Apps: \" + JSON.stringify($json.store_apps||[]) }}"
+            },
+            {
+              "id": "sev",
+              "name": "priority_score",
+              "type": "number",
+              "value": "={{ $json._priority_score }}"
+            },
+            {
+              "id": "src",
+              "name": "source_actor",
+              "type": "string",
+              "value": "ultrathink-labs/shopify-store-catalog-intel"
+            }
+          ]
+        }
+      },
+      "id": "fmt-shop",
+      "name": "Format Executive Alert Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1220,
+        240
+      ]
     },
     {
       "parameters": {
@@ -41,17 +144,102 @@
         "url": "={{ $env.WEBHOOK_ALERT_URL }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\"store\": $json.store_domain, \"title\": $json.title, \"price_min_usd\": $json.price_min_usd, \"price_max_usd\": $json.price_max_usd, \"discount_pct\": $json.discount_pct, \"in_stock\": $json.in_stock, \"apps\": $json.store_apps || []}"
+        "jsonBody": "={\"text\": $json.alert_text, \"priority_score\": $json.priority_score, \"source\": $json.source_actor}"
       },
-      "id": "alert-shopify",
-      "name": "Sync Snapshot to Sheet/Webhook",
+      "id": "wh-shop",
+      "name": "Send Instant Slack / Discord / Telegram Alert",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [740, 320]
+      "position": [
+        1480,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ARCHIVE_WEBHOOK_URL || $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"event\": \"audit_archive\", \"actor\": \"ultrathink-labs/shopify-store-catalog-intel\", \"record\": $json}"
+      },
+      "id": "arch-shop",
+      "name": "Log Full Record to CRM / Data Warehouse",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1480,
+        420
+      ]
     }
   ],
   "connections": {
-    "Daily Catalog Snapshot": { "main": [[{ "node": "Extract Competitor SKUs & Apps", "type": "main", "index": 0 }]] },
-    "Extract Competitor SKUs & Apps": { "main": [[{ "node": "Sync Snapshot to Sheet/Webhook", "type": "main", "index": 0 }]] }
+    "Daily Catalog Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Extract Competitor SKUs & App Stack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Competitor SKUs & App Stack": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate & Compute Priority Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate & Compute Priority Score": {
+      "main": [
+        [
+          {
+            "node": "Filter High-Priority Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter High-Priority Signals": {
+      "main": [
+        [
+          {
+            "node": "Format Executive Alert Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Executive Alert Payload": {
+      "main": [
+        [
+          {
+            "node": "Send Instant Slack / Discord / Telegram Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   }
 }

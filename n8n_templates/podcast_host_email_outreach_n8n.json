@@ -1,25 +1,55 @@
 {
-  "name": "Podcast Guest Booking & Host Email Lead Harvester (Powered by Apify)",
+  "name": "Podcast Guest & Sponsorship Host Email Lead Pipeline with Scoring (Apify)",
   "nodes": [
     {
       "parameters": {
-        "content": "## Podcast Host Email & Sponsorship Lead Pipeline\n**Setup (2 mins):**\n1. Add `APIFY_TOKEN` and your CRM/Webhook URL (`WEBHOOK_ALERT_URL`).\n2. Change `keywords` to your target PR/sponsorship niche (e.g. `B2B SaaS`, `AI founders`, `Fintech`).\n3. Powered by `ultrathink-labs/podcast-leads-transcript-finder` (extracts official `<itunes:email>` owner addresses directly from Apple Podcasts RSS feeds).",
-        "height": 210,
-        "width": 440
+        "content": "## Podcast Host Email Lead Harvester — Quickstart (2 mins)\n1. Set n8n environment variables: `APIFY_TOKEN` (from Apify Console -> Integrations) and `WEBHOOK_ALERT_URL` (Slack/Discord/Telegram incoming webhook).\n2. Optional: Set `ARCHIVE_WEBHOOK_URL` to log all scored items into Airtable, Notion, or your CRM.\n3. Runs pure-HTTP Actor `ultrathink-labs/podcast-leads-transcript-finder` at 128 MB RAM (~$0.001–$0.003 per run).",
+        "height": 220,
+        "width": 460
       },
-      "id": "note-pod",
-      "name": "Setup Guide",
+      "id": "note1-pod",
+      "name": "Setup & Credentials Guide",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [160, 40]
+      "position": [
+        160,
+        40
+      ]
     },
     {
-      "parameters": {},
-      "id": "manual-pod",
-      "name": "Run On Demand / Webhook",
-      "type": "n8n-nodes-base.manualTrigger",
+      "parameters": {
+        "content": "## Signal Scoring & Filtering Logic\nDeduplicates by `<itunes:email>` and routes only shows with verified host booking emails to outreach CRM.\n- **True branch:** High-priority signals format into an executive Slack/Discord alert AND archive.\n- **False branch:** Lower-priority records bypass alert noise and archive silently if desired.",
+        "height": 200,
+        "width": 460
+      },
+      "id": "note2-pod",
+      "name": "Customization & Scoring Notes",
+      "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [200, 320]
+      "position": [
+        700,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 7
+            }
+          ]
+        }
+      },
+      "id": "trig-pod",
+      "name": "Weekly Niche Discovery",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        320
+      ]
     },
     {
       "parameters": {
@@ -27,30 +57,86 @@
         "url": "https://api.apify.com/v2/acts/ultrathink-labs~podcast-leads-transcript-finder/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\"keywords\": [\"SaaS founders\", \"AI agents\"], \"maxPodcastsPerKeyword\": 15, \"maxRecentEpisodes\": 2, \"country\": \"US\"}"
+        "jsonBody": "{\"keywords\": [\"SaaS founders\", \"AI agents\"], \"maxPodcastsPerKeyword\": 15, \"maxRecentEpisodes\": 2, \"country\": \"US\"}",
+        "options": {
+          "timeout": 60000
+        }
       },
       "id": "apify-pod",
-      "name": "Harvest Podcast Host Emails",
+      "name": "Harvest Apple Podcasts Host Emails",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [460, 320]
+      "position": [
+        440,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const seen=new Set(); return $input.all().filter(i=>{const em=(i.json.host_email||'').toLowerCase(); if(em && seen.has(em)) return false; if(em) seen.add(em); return true;}).map(i=>{const j=i.json; const hasEmail=Boolean(j.host_email && j.host_email.includes('@')); const score=(hasEmail?60:0)+(j.has_transcript?25:0)+Math.min(15,Math.floor((j.episode_count||0)/10)); return {json:{...j,_priority_score:score,_high_priority:hasEmail}};});"
+      },
+      "id": "code-pod",
+      "name": "Deduplicate & Compute Priority Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        320
+      ]
     },
     {
       "parameters": {
         "conditions": {
           "boolean": [
             {
-              "value1": "={{ Boolean($json.host_email && $json.host_email.includes('@')) }}",
+              "value1": "={{ $json._high_priority === true }}",
               "value2": true
             }
           ]
         }
       },
-      "id": "filter-email",
-      "name": "Keep Verified Host Emails Only",
+      "id": "if-pod",
+      "name": "Filter High-Priority Signals",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [720, 320]
+      "position": [
+        960,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "msg",
+              "name": "alert_text",
+              "type": "string",
+              "value": "={{ \"Verified Podcast Lead: \" + $json.podcast_name + \" | Host: \" + $json.host_name + \" | Email: \" + $json.host_email + \" | Episodes: \" + $json.episode_count }}"
+            },
+            {
+              "id": "sev",
+              "name": "priority_score",
+              "type": "number",
+              "value": "={{ $json._priority_score }}"
+            },
+            {
+              "id": "src",
+              "name": "source_actor",
+              "type": "string",
+              "value": "ultrathink-labs/podcast-leads-transcript-finder"
+            }
+          ]
+        }
+      },
+      "id": "fmt-pod",
+      "name": "Format Executive Alert Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1220,
+        240
+      ]
     },
     {
       "parameters": {
@@ -58,18 +144,102 @@
         "url": "={{ $env.WEBHOOK_ALERT_URL }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\"podcast_name\": $json.podcast_name, \"host_name\": $json.host_name, \"host_email\": $json.host_email, \"rss_url\": $json.feed_url, \"website\": $json.website_url}"
+        "jsonBody": "={\"text\": $json.alert_text, \"priority_score\": $json.priority_score, \"source\": $json.source_actor}"
       },
-      "id": "crm-pod",
-      "name": "Push Lead to Outreach CRM",
+      "id": "wh-pod",
+      "name": "Send Instant Slack / Discord / Telegram Alert",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [980, 300]
+      "position": [
+        1480,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ARCHIVE_WEBHOOK_URL || $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"event\": \"audit_archive\", \"actor\": \"ultrathink-labs/podcast-leads-transcript-finder\", \"record\": $json}"
+      },
+      "id": "arch-pod",
+      "name": "Log Full Record to CRM / Data Warehouse",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1480,
+        420
+      ]
     }
   ],
   "connections": {
-    "Run On Demand / Webhook": { "main": [[{ "node": "Harvest Podcast Host Emails", "type": "main", "index": 0 }]] },
-    "Harvest Podcast Host Emails": { "main": [[{ "node": "Keep Verified Host Emails Only", "type": "main", "index": 0 }]] },
-    "Keep Verified Host Emails Only": { "main": [[{ "node": "Push Lead to Outreach CRM", "type": "main", "index": 0 }]] }
+    "Weekly Niche Discovery": {
+      "main": [
+        [
+          {
+            "node": "Harvest Apple Podcasts Host Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Harvest Apple Podcasts Host Emails": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate & Compute Priority Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate & Compute Priority Score": {
+      "main": [
+        [
+          {
+            "node": "Filter High-Priority Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter High-Priority Signals": {
+      "main": [
+        [
+          {
+            "node": "Format Executive Alert Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Executive Alert Payload": {
+      "main": [
+        [
+          {
+            "node": "Send Instant Slack / Discord / Telegram Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   }
 }

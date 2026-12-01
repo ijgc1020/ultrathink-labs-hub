@@ -1,25 +1,55 @@
 {
-  "name": "Apple App Store 1-Star Bug & Paywall Review Alert Monitor (Powered by Apify)",
+  "name": "Apple App Store 1-Star Bug & Paywall Churn Monitor with Triage Scoring (Apify)",
   "nodes": [
     {
       "parameters": {
-        "content": "## Live 2026 Apple App Store Bug & Churn Review Alerts\n**Setup (2 mins):**\n1. Set `APIFY_TOKEN` and `WEBHOOK_ALERT_URL`.\n2. Replace `appIds` with your iOS App Store numeric IDs or competitor IDs.\n3. Powered by `ultrathink-labs/appstore-reviews-intelligence` (parses live 2026 `apps.apple.com` serialized data after Apple deprecated legacy iTunes RSS).",
-        "height": 210,
-        "width": 440
+        "content": "## Live 2026 iOS App Store Bug & Churn Monitor — Quickstart (2 mins)\n1. Set n8n environment variables: `APIFY_TOKEN` (from Apify Console -> Integrations) and `WEBHOOK_ALERT_URL` (Slack/Discord/Telegram incoming webhook).\n2. Optional: Set `ARCHIVE_WEBHOOK_URL` to log all scored items into Airtable, Notion, or your CRM.\n3. Runs pure-HTTP Actor `ultrathink-labs/appstore-reviews-intelligence` at 128 MB RAM (~$0.001–$0.003 per run).",
+        "height": 220,
+        "width": 460
       },
-      "id": "note-appstore",
-      "name": "Setup Guide",
+      "id": "note1-ios",
+      "name": "Setup & Credentials Guide",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [160, 40]
+      "position": [
+        160,
+        40
+      ]
     },
     {
-      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 12 }] } },
-      "id": "cron-appstore",
+      "parameters": {
+        "content": "## Signal Scoring & Filtering Logic\nEscalates 1-2 star reviews and any review tagged `bug_crash` or `pricing_paywall` straight to engineering.\n- **True branch:** High-priority signals format into an executive Slack/Discord alert AND archive.\n- **False branch:** Lower-priority records bypass alert noise and archive silently if desired.",
+        "height": 200,
+        "width": 460
+      },
+      "id": "note2-ios",
+      "name": "Customization & Scoring Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        700,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 12
+            }
+          ]
+        }
+      },
+      "id": "trig-ios",
       "name": "Every 12 Hours",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [200, 320]
+      "position": [
+        180,
+        320
+      ]
     },
     {
       "parameters": {
@@ -27,30 +57,86 @@
         "url": "https://api.apify.com/v2/acts/ultrathink-labs~appstore-reviews-intelligence/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\"appIds\": [\"1232780281\"], \"countries\": [\"us\"], \"maxPagesPerApp\": 2, \"sortBy\": \"mostRecent\"}"
+        "jsonBody": "{\"appIds\": [\"1232780281\"], \"countries\": [\"us\"], \"maxPagesPerApp\": 2, \"sortBy\": \"mostRecent\"}",
+        "options": {
+          "timeout": 60000
+        }
       },
-      "id": "apify-appstore",
+      "id": "apify-ios",
       "name": "Extract Live App Store Reviews",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [460, 320]
+      "position": [
+        440,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const seen=new Set(); return $input.all().filter(i=>{const id=i.json.review_id||i.json.title; if(seen.has(id)) return false; seen.add(id); return true;}).map(i=>{const j=i.json; const tags=j.signal_tags||[]; const score=(Number(j.rating)<=2?50:10)+(tags.length*25); return {json:{...j,_priority_score:score,_high_priority:Number(j.rating)<=2 || tags.length>0}};});"
+      },
+      "id": "code-ios",
+      "name": "Deduplicate & Compute Priority Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        320
+      ]
     },
     {
       "parameters": {
         "conditions": {
           "boolean": [
             {
-              "value1": "={{ Number($json.rating) <= 2 }}",
+              "value1": "={{ $json._high_priority === true }}",
               "value2": true
             }
           ]
         }
       },
-      "id": "filter-lowstar",
-      "name": "Filter 1-2 Star Bug/Churn Reviews",
+      "id": "if-ios",
+      "name": "Filter High-Priority Signals",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [720, 320]
+      "position": [
+        960,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "msg",
+              "name": "alert_text",
+              "type": "string",
+              "value": "={{ \"iOS \" + $json.rating + \"★ Alert (\" + $json.app_name + \"): \" + $json.title + \" \" + JSON.stringify($json.signal_tags||[]) + \" — \" + ($json.content||\"\").slice(0,200) }}"
+            },
+            {
+              "id": "sev",
+              "name": "priority_score",
+              "type": "number",
+              "value": "={{ $json._priority_score }}"
+            },
+            {
+              "id": "src",
+              "name": "source_actor",
+              "type": "string",
+              "value": "ultrathink-labs/appstore-reviews-intelligence"
+            }
+          ]
+        }
+      },
+      "id": "fmt-ios",
+      "name": "Format Executive Alert Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1220,
+        240
+      ]
     },
     {
       "parameters": {
@@ -58,18 +144,102 @@
         "url": "={{ $env.WEBHOOK_ALERT_URL }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\"text\": \"App Store \" + $json.rating + \"-Star Alert (\" + $json.app_name + \"): \" + $json.title + \" [\" + JSON.stringify($json.signal_tags || []) + \"] — \" + ($json.content || '').slice(0, 220)}"
+        "jsonBody": "={\"text\": $json.alert_text, \"priority_score\": $json.priority_score, \"source\": $json.source_actor}"
       },
-      "id": "alert-appstore",
-      "name": "Notify Product Engineering Channel",
+      "id": "wh-ios",
+      "name": "Send Instant Slack / Discord / Telegram Alert",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [980, 300]
+      "position": [
+        1480,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ARCHIVE_WEBHOOK_URL || $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"event\": \"audit_archive\", \"actor\": \"ultrathink-labs/appstore-reviews-intelligence\", \"record\": $json}"
+      },
+      "id": "arch-ios",
+      "name": "Log Full Record to CRM / Data Warehouse",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1480,
+        420
+      ]
     }
   ],
   "connections": {
-    "Every 12 Hours": { "main": [[{ "node": "Extract Live App Store Reviews", "type": "main", "index": 0 }]] },
-    "Extract Live App Store Reviews": { "main": [[{ "node": "Filter 1-2 Star Bug/Churn Reviews", "type": "main", "index": 0 }]] },
-    "Filter 1-2 Star Bug/Churn Reviews": { "main": [[{ "node": "Notify Product Engineering Channel", "type": "main", "index": 0 }]] }
+    "Every 12 Hours": {
+      "main": [
+        [
+          {
+            "node": "Extract Live App Store Reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Live App Store Reviews": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate & Compute Priority Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate & Compute Priority Score": {
+      "main": [
+        [
+          {
+            "node": "Filter High-Priority Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter High-Priority Signals": {
+      "main": [
+        [
+          {
+            "node": "Format Executive Alert Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Executive Alert Payload": {
+      "main": [
+        [
+          {
+            "node": "Send Instant Slack / Discord / Telegram Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   }
 }

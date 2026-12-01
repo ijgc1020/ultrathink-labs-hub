@@ -65,6 +65,38 @@ FEEDS: list[dict[str, Any]] = [
         "tags": ["fda", "healthcare", "regulatory", "recalls", "pharma", "compliance"],
         "summary": "Structured Class I/II/III pharmaceutical recall enforcement reports parsed directly from official openFDA APIs.",
     },
+    {
+        "dataset_slug": "ultrathink-taiwan-semi-revenue-sample",
+        "pretty_name": "Taiwan TWSE Semiconductor Monthly Revenue (TSMC, Foxconn, MediaTek) — Daily Sample",
+        "actor_slug": "taiwan-semiconductor-monthly-revenue",
+        "cfg": {"tickers": ["2330", "2317", "2454", "2382", "2308", "3711", "2303", "3231"], "limit": 15},
+        "tags": ["taiwan", "semiconductors", "tsmc", "supply-chain", "quant", "finance"],
+        "summary": "Official Taiwan Stock Exchange (TWSE) statutory monthly revenue filings translated from Traditional Chinese ROC-calendar JSON into clean English ISO-date records.",
+    },
+    {
+        "dataset_slug": "ultrathink-eu-ted-tenders-sample",
+        "pretty_name": "European Union TED v3 & UK Public Procurement Tenders — Daily Sample",
+        "actor_slug": "eu-ted-procurement-tenders",
+        "cfg": {"source": "eu_ted", "query": "software OR cloud OR cybersecurity", "limit": 20},
+        "tags": ["procurement", "tenders", "european-union", "govtech", "b2b", "tabular"],
+        "summary": "Live official European Union Tenders Electronic Daily (TED v3) public contract notices across all 27 EU member states.",
+    },
+    {
+        "dataset_slug": "ultrathink-eu-kyb-bodacc-sample",
+        "pretty_name": "France INSEE/BODACC Insolvency & Pan-EU/LATAM KYB Signals — Daily Sample",
+        "actor_slug": "eu-latam-kyb-company-registry",
+        "cfg": {"mode": "france_bodacc", "query": "liquidation", "limit": 20},
+        "tags": ["kyb", "insolvency", "distressed-debt", "france", "europe", "finance"],
+        "summary": "Official French BODACC commercial court filings (bankruptcies, liquidations, receiverships) structured for credit-risk and distressed M&A workflows.",
+    },
+    {
+        "dataset_slug": "ultrathink-eu-ctis-recalls-sample",
+        "pretty_name": "EU CTIS Clinical Trials & Global Product Safety Recalls — Daily Sample",
+        "actor_slug": "eu-ctis-global-recalls-radar",
+        "cfg": {"mode": "eu_ctis", "query": "oncology", "limit": 20},
+        "tags": ["clinical-trials", "eu-ctis", "pharma", "regulatory", "healthcare", "recalls"],
+        "summary": "Official European Medicines Agency EU CTIS clinical trial filings structured for pharma competitive intelligence and regulatory tracking.",
+    },
 ]
 
 
@@ -107,7 +139,7 @@ configs:
   - config_name: default
     data_files:
       - split: train
-        path: data/train-*.parquet
+        path: "*.parquet"
 ---
 
 # {feed['pretty_name']}
@@ -116,7 +148,7 @@ configs:
 
 - **Built UTC:** `{built_utc}`
 - **Sample Rows:** `{row_count}`
-- **Format:** Apache Parquet (`data/train-00000-of-00001.parquet`) + `sample.jsonl`
+- **Format:** Apache Parquet (`{feed['dataset_slug']}.parquet`) + `sample.jsonl`
 - **Source Engine:** `ultrathink-labs/{feed['actor_slug']}` (100% pure-HTTP, zero headless browser drift)
 
 ## Quickstart (`datasets` / DuckDB)
@@ -124,7 +156,7 @@ configs:
 ```python
 from datasets import load_dataset
 
-ds = load_dataset("ultrathink-labs/{feed['dataset_slug']}", split="train")
+ds = load_dataset("ijgc1020/{feed['dataset_slug']}", split="train")
 print(ds.to_pandas().head())
 ```
 

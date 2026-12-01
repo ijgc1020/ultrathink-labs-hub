@@ -1,25 +1,55 @@
 {
-  "name": "Weekly llms.txt & AI-Search (GEO) Readiness Monitor for Client Sites (Powered by Apify)",
+  "name": "Weekly llms.txt & AI-Search (GEO) Readiness Monitor with Priority Scoring (Apify)",
   "nodes": [
     {
       "parameters": {
-        "content": "## Weekly llms.txt & AI-Search (GEO) Monitor\n**Setup (2 mins):**\n1. Set environment variable `APIFY_TOKEN` (from Apify Console -> Settings -> Integrations) and `WEBHOOK_ALERT_URL` (Slack/Discord/Teams webhook).\n2. Edit the `urls` list in **Run llms.txt & GEO Audit** with your domains or agency client sites.\n3. Powered by `ultrathink-labs/technical-seo-audit-pro` (128 MB pure-HTTP, checks `/llms.txt`, `GPTBot`/`ClaudeBot` robots.txt rules, and JSON-LD entities).",
+        "content": "## Weekly llms.txt & AI-Search (GEO) Monitor — Quickstart (2 mins)\n1. Set n8n environment variables: `APIFY_TOKEN` (from Apify Console -> Integrations) and `WEBHOOK_ALERT_URL` (Slack/Discord/Telegram incoming webhook).\n2. Optional: Set `ARCHIVE_WEBHOOK_URL` to log all scored items into Airtable, Notion, or your CRM.\n3. Runs pure-HTTP Actor `ultrathink-labs/technical-seo-audit-pro` at 128 MB RAM (~$0.001–$0.003 per run).",
         "height": 220,
-        "width": 440
+        "width": 460
       },
-      "id": "note-geo",
-      "name": "Setup Guide",
+      "id": "note1-geo",
+      "name": "Setup & Credentials Guide",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [160, 40]
+      "position": [
+        160,
+        40
+      ]
     },
     {
-      "parameters": { "rule": { "interval": [{ "field": "weeks", "weeksInterval": 1 }] } },
-      "id": "cron-geo",
+      "parameters": {
+        "content": "## Signal Scoring & Filtering Logic\nAssigns priority points for missing `/llms.txt` (+40), each blocked AI bot in `robots.txt` (+25), and GEO scores under 90.\n- **True branch:** High-priority signals format into an executive Slack/Discord alert AND archive.\n- **False branch:** Lower-priority records bypass alert noise and archive silently if desired.",
+        "height": 200,
+        "width": 460
+      },
+      "id": "note2-geo",
+      "name": "Customization & Scoring Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        700,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "trig-geo",
       "name": "Weekly Monday Audit",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [200, 320]
+      "position": [
+        180,
+        320
+      ]
     },
     {
       "parameters": {
@@ -27,30 +57,86 @@
         "url": "https://api.apify.com/v2/acts/ultrathink-labs~technical-seo-audit-pro/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\"urls\": [\"https://apify.com\", \"https://stripe.com\"], \"checkRobotsAndLlmsTxt\": true, \"timeoutSeconds\": 12}"
+        "jsonBody": "{\"urls\": [\"https://apify.com\", \"https://stripe.com\"], \"checkRobotsAndLlmsTxt\": true, \"timeoutSeconds\": 12}",
+        "options": {
+          "timeout": 60000
+        }
       },
       "id": "apify-geo",
-      "name": "Run llms.txt & GEO Audit",
+      "name": "Run Technical SEO & GEO Audit",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [460, 320]
+      "position": [
+        440,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const seen=new Set(); return $input.all().filter(i=>{const u=i.json.url; if(seen.has(u)) return false; seen.add(u); return true;}).map(i=>{const j=i.json; const score=(j.has_llms_txt?0:40)+((j.blocked_ai_bots||[]).length*25)+Math.max(0,90-(j.ai_geo_score||0)); return {json:{...j,_priority_score:score,_high_priority:score>=25}};});"
+      },
+      "id": "code-geo",
+      "name": "Deduplicate & Compute Priority Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        320
+      ]
     },
     {
       "parameters": {
         "conditions": {
           "boolean": [
             {
-              "value1": "={{ $json.has_llms_txt !== true || $json.ai_geo_score < 85 }}",
+              "value1": "={{ $json._high_priority === true }}",
               "value2": true
             }
           ]
         }
       },
-      "id": "filter-geo",
-      "name": "Flag Missing llms.txt or Low GEO",
+      "id": "if-geo",
+      "name": "Filter High-Priority Signals",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [720, 320]
+      "position": [
+        960,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "msg",
+              "name": "alert_text",
+              "type": "string",
+              "value": "={{ \"GEO Alert: \" + $json.url + \" | SEO \" + $json.seo_score + \"/100 | GEO \" + $json.ai_geo_score + \"/100 | llms.txt=\" + $json.has_llms_txt + \" | Blocked AI Bots=\" + JSON.stringify($json.blocked_ai_bots||[]) }}"
+            },
+            {
+              "id": "sev",
+              "name": "priority_score",
+              "type": "number",
+              "value": "={{ $json._priority_score }}"
+            },
+            {
+              "id": "src",
+              "name": "source_actor",
+              "type": "string",
+              "value": "ultrathink-labs/technical-seo-audit-pro"
+            }
+          ]
+        }
+      },
+      "id": "fmt-geo",
+      "name": "Format Executive Alert Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1220,
+        240
+      ]
     },
     {
       "parameters": {
@@ -58,18 +144,102 @@
         "url": "={{ $env.WEBHOOK_ALERT_URL }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\"text\": \"GEO / llms.txt Alert for \" + $json.url + \" | SEO: \" + $json.seo_score + \"/100 | GEO: \" + $json.ai_geo_score + \"/100 | has_llms_txt: \" + $json.has_llms_txt + \" | Blocked AI Bots: \" + JSON.stringify($json.blocked_ai_bots || [])}"
+        "jsonBody": "={\"text\": $json.alert_text, \"priority_score\": $json.priority_score, \"source\": $json.source_actor}"
       },
-      "id": "alert-geo",
-      "name": "Alert Agency Slack / CRM",
+      "id": "wh-geo",
+      "name": "Send Instant Slack / Discord / Telegram Alert",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [980, 300]
+      "position": [
+        1480,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ARCHIVE_WEBHOOK_URL || $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"event\": \"audit_archive\", \"actor\": \"ultrathink-labs/technical-seo-audit-pro\", \"record\": $json}"
+      },
+      "id": "arch-geo",
+      "name": "Log Full Record to CRM / Data Warehouse",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1480,
+        420
+      ]
     }
   ],
   "connections": {
-    "Weekly Monday Audit": { "main": [[{ "node": "Run llms.txt & GEO Audit", "type": "main", "index": 0 }]] },
-    "Run llms.txt & GEO Audit": { "main": [[{ "node": "Flag Missing llms.txt or Low GEO", "type": "main", "index": 0 }]] },
-    "Flag Missing llms.txt or Low GEO": { "main": [[{ "node": "Alert Agency Slack / CRM", "type": "main", "index": 0 }]] }
+    "Weekly Monday Audit": {
+      "main": [
+        [
+          {
+            "node": "Run Technical SEO & GEO Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Technical SEO & GEO Audit": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate & Compute Priority Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate & Compute Priority Score": {
+      "main": [
+        [
+          {
+            "node": "Filter High-Priority Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter High-Priority Signals": {
+      "main": [
+        [
+          {
+            "node": "Format Executive Alert Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Executive Alert Payload": {
+      "main": [
+        [
+          {
+            "node": "Send Instant Slack / Discord / Telegram Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   }
 }
