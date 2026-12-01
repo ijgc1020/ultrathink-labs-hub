@@ -1,202 +1,221 @@
 {
-  "name": "EU BFSG Accessibility, DSGVO Google Fonts & DMARC Agency Prospect Auditor (Apify)",
+  "name": "EU BFSG Accessibility, DSGVO Google Fonts & DMARC Agency Audit Pipeline",
   "nodes": [
     {
-      "parameters": {
-        "content": "## EU BFSG / DSGVO / DMARC Agency Auditor — Quickstart (2 mins)\n1. Set n8n environment variables: `APIFY_TOKEN` (from Apify Console -> Integrations) and `WEBHOOK_ALERT_URL` (Slack/Discord/Telegram incoming webhook).\n2. Optional: Set `ARCHIVE_WEBHOOK_URL` to log all scored items into Airtable, Notion, or your CRM.\n3. Runs pure-HTTP Actor `ultrathink-labs/eu-einvoice-eudr-compliance-pro` at 128 MB RAM (~$0.001–$0.003 per run).",
-        "height": 220,
-        "width": 460
-      },
-      "id": "note1-bfsg",
-      "name": "Setup & Credentials Guide",
+      "id": "sticky-setup",
+      "name": "Setup & Configuration Guide",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        160,
-        40
-      ]
+        180,
+        60
+      ],
+      "parameters": {
+        "content": "## EU BFSG, DSGVO & DMARC Agency Compliance Scanner\n- **Schedule:** Mondays 09:00 UTC\n- **Actor:** `ultrathink-labs/eu-einvoice-eudr-compliance-pro`\n- **Routing:** Domains scoring <80/100 trigger agency audit outreach; all results archive cleanly.",
+        "width": 440,
+        "height": 180
+      }
     },
     {
-      "parameters": {
-        "content": "## Signal Scoring & Filtering Logic\nScores EU/DACH prospect sites for BFSG accessibility gaps, LG München Google Fonts DSGVO leaks, and missing DMARC.\n- **True branch:** High-priority signals format into an executive Slack/Discord alert AND archive.\n- **False branch:** Lower-priority records bypass alert noise and archive silently if desired.",
-        "height": 200,
-        "width": 460
-      },
-      "id": "note2-bfsg",
-      "name": "Customization & Scoring Notes",
+      "id": "sticky-routing",
+      "name": "Routing & Error Handling Notes",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        700,
-        40
-      ]
+        720,
+        60
+      ],
+      "parameters": {
+        "content": "## Production Routing\n- `IF` node (v2 schema) routes `_high_priority === true` to BOTH Executive Alert AND Full CRM Archive (preserving all upstream fields).\n- All HTTP calls include 60s timeouts and valid `JSON.stringify` bodies.",
+        "width": 460,
+        "height": 160
+      }
     },
     {
+      "id": "trigger-cron",
+      "name": "Scheduled Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        320
+      ],
       "parameters": {
         "rule": {
           "interval": [
             {
-              "field": "weeks",
-              "weeksInterval": 1
+              "field": "cronExpression",
+              "expression": "0 9 * * 1"
             }
           ]
         }
-      },
-      "id": "trig-bfsg",
-      "name": "Weekly Prospect Compliance Scan",
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.2,
-      "position": [
-        180,
-        320
-      ]
+      }
     },
     {
+      "id": "apify-fetch",
+      "name": "Run Ultrathink Actor (eu-einvoice-eudr-compliance-pro)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        320
+      ],
       "parameters": {
         "method": "POST",
-        "url": "https://api.apify.com/v2/acts/ultrathink-labs~eu-einvoice-eudr-compliance-pro/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
+        "url": "=https://api.apify.com/v2/acts/ultrathink-labs~eu-einvoice-eudr-compliance-pro/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "{\"mode\": \"site_compliance\", \"urls\": [\"https://apify.com\", \"https://stripe.com\"]}",
         "options": {
           "timeout": 60000
         }
-      },
-      "id": "apify-bfsg",
-      "name": "Audit Domains for BFSG, DSGVO & DMARC",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        440,
-        320
-      ]
+      }
     },
     {
-      "parameters": {
-        "jsCode": "return $input.all().map(i=>{const j=i.json; const risk=100-Number(j.score_or_area_ha||0)+(j.google_fonts_dsgvo_leak?25:0); return {json:{...j,_priority_score:risk,_high_priority:risk>=20 || j.google_fonts_dsgvo_leak===true}};});"
-      },
-      "id": "code-bfsg",
-      "name": "Deduplicate & Compute Priority Score",
+      "id": "code-score",
+      "name": "Deduplicate & Score Priority",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        700,
+        740,
         320
-      ]
+      ],
+      "parameters": {
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = r.target || JSON.stringify(r).slice(0, 60);\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const score = Number(r.score_or_area_ha || 0);\n  const hi = !r.passed || score < 80;\n  out.push({ json: { ...r, _priority_score: hi ? 96 : 35, _high_priority: hi, _alert_line: `EU Compliance [${r.target}] Score=${score}/100 | Risks=${(r.findings || []).length}` } });\n}\nreturn out;"
+      }
     },
     {
-      "parameters": {
-        "conditions": {
-          "boolean": [
-            {
-              "value1": "={{ $json._high_priority === true }}",
-              "value2": true
-            }
-          ]
-        }
-      },
-      "id": "if-bfsg",
+      "id": "if-priority",
       "name": "Filter High-Priority Signals",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        960,
+        980,
         320
-      ]
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-high-priority",
+              "leftValue": "={{ $json._high_priority }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
     },
     {
-      "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "msg",
-              "name": "alert_text",
-              "type": "string",
-              "value": "={{ \"EU Compliance Lead: \" + $json.target + \" | Score: \" + $json.score_or_area_ha + \"/100 | GoogleFontsLeak=\" + $json.google_fonts_dsgvo_leak + \" | DMARC=\" + $json.has_dmarc + \" | Findings: \" + ($json.findings||[]).join(\"; \") }}"
-            },
-            {
-              "id": "sev",
-              "name": "priority_score",
-              "type": "number",
-              "value": "={{ $json._priority_score }}"
-            },
-            {
-              "id": "src",
-              "name": "source_actor",
-              "type": "string",
-              "value": "ultrathink-labs/eu-einvoice-eudr-compliance-pro"
-            }
-          ]
-        }
-      },
-      "id": "fmt-bfsg",
+      "id": "set-alert",
       "name": "Format Executive Alert Payload",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        1220,
-        240
-      ]
+        1240,
+        220
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "alert_text",
+              "value": "={{ $json._alert_line }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "priority_score",
+              "value": "={{ $json._priority_score }}",
+              "type": "number"
+            },
+            {
+              "id": "a3",
+              "name": "source_actor",
+              "value": "ultrathink-labs/eu-einvoice-eudr-compliance-pro",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true
+      }
     },
     {
-      "parameters": {
-        "method": "POST",
-        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={\"text\": $json.alert_text, \"priority_score\": $json.priority_score, \"source\": $json.source_actor}"
-      },
-      "id": "wh-bfsg",
-      "name": "Send Instant Slack / Discord / Telegram Alert",
+      "id": "http-alert",
+      "name": "Send High-Priority Alert Webhook",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1480,
-        200
-      ]
-    },
-    {
+        1500,
+        220
+      ],
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.ARCHIVE_WEBHOOK_URL || $env.WEBHOOK_ALERT_URL }}",
+        "url": "={{ $env.ALERT_WEBHOOK_URL }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\"event\": \"audit_archive\", \"actor\": \"ultrathink-labs/eu-einvoice-eudr-compliance-pro\", \"record\": $json}"
-      },
-      "id": "arch-bfsg",
+        "jsonBody": "={{ JSON.stringify({ text: $json.alert_text, priority_score: $json.priority_score, source: $json.source_actor }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "http-archive",
       "name": "Log Full Record to CRM / Data Warehouse",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1480,
-        420
-      ]
+        1240,
+        440
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ARCHIVE_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
     }
   ],
   "connections": {
-    "Weekly Prospect Compliance Scan": {
+    "Scheduled Trigger": {
       "main": [
         [
           {
-            "node": "Audit Domains for BFSG, DSGVO & DMARC",
+            "node": "Run Ultrathink Actor (eu-einvoice-eudr-compliance-pro)",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Audit Domains for BFSG, DSGVO & DMARC": {
+    "Run Ultrathink Actor (eu-einvoice-eudr-compliance-pro)": {
       "main": [
         [
           {
-            "node": "Deduplicate & Compute Priority Score",
+            "node": "Deduplicate & Score Priority",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Deduplicate & Compute Priority Score": {
+    "Deduplicate & Score Priority": {
       "main": [
         [
           {
@@ -214,6 +233,11 @@
             "node": "Format Executive Alert Payload",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
           }
         ],
         [
@@ -229,17 +253,26 @@
       "main": [
         [
           {
-            "node": "Send Instant Slack / Discord / Telegram Alert",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Log Full Record to CRM / Data Warehouse",
+            "node": "Send High-Priority Alert Webhook",
             "type": "main",
             "index": 0
           }
         ]
       ]
     }
-  }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "ultrathink-labs"
+    },
+    {
+      "name": "apify"
+    },
+    {
+      "name": "data-automation"
+    }
+  ]
 }

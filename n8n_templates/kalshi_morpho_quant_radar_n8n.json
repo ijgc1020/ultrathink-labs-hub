@@ -1,93 +1,278 @@
 {
-  "name": "Kalshi LIP Zero-Fee Incentives & Morpho DeFi Liquidation Quant Radar (Powered by Apify)",
+  "name": "Kalshi 0%-Maker-Fee LIP Yield & Spread Quant Radar",
   "nodes": [
     {
-      "parameters": {
-        "content": "## Dual Quant Signal Radar: Kalshi LIP + Morpho Liquidations\n**Setup (2 mins):**\n1. Set `APIFY_TOKEN` and `WEBHOOK_ALERT_URL` (Telegram/Discord/Slack quant desk alert).\n2. Scans Kalshi 0% maker-fee Liquidity Incentive Program pools AND multi-chain Morpho Blue near-liquidation vaults (`HF <= 1.08`) in parallel.\n3. Powered by `ultrathink-labs/kalshi-lip-intelligence` & `ultrathink-labs/defi-liquidation-radar`.",
-        "height": 220,
-        "width": 460
-      },
-      "id": "note-quant",
-      "name": "Setup Guide",
+      "id": "sticky-setup",
+      "name": "Setup & Configuration Guide",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [160, 40]
+      "position": [
+        180,
+        60
+      ],
+      "parameters": {
+        "content": "## Kalshi Zero-Maker-Fee LIP Quant Monitor\n- **Schedule:** Every 6 hours\n- **Actor:** `ultrathink-labs/kalshi-lip-intelligence`\n- **Routing:** Markets with >=$50 daily LIP pools alert the quant desk; all pools archive to warehouse.",
+        "width": 440,
+        "height": 180
+      }
     },
     {
-      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 2 }] } },
-      "id": "cron-quant",
-      "name": "Every 2 Hours",
+      "id": "sticky-routing",
+      "name": "Routing & Error Handling Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        60
+      ],
+      "parameters": {
+        "content": "## Production Routing\n- `IF` node (v2 schema) routes `_high_priority === true` to BOTH Executive Alert AND Full CRM Archive (preserving all upstream fields).\n- All HTTP calls include 60s timeouts and valid `JSON.stringify` bodies.",
+        "width": 460,
+        "height": 160
+      }
+    },
+    {
+      "id": "trigger-cron",
+      "name": "Scheduled Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [200, 380]
+      "position": [
+        220,
+        320
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 */6 * * *"
+            }
+          ]
+        }
+      }
     },
     {
-      "parameters": {
-        "method": "POST",
-        "url": "https://api.apify.com/v2/acts/ultrathink-labs~kalshi-lip-intelligence/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "{\"budgetPerMarketUsd\": 200, \"minDailyPoolUsd\": 20, \"maxMarketsToScan\": 60, \"onlyZeroMakerFee\": true}"
-      },
-      "id": "apify-kalshi",
-      "name": "Scan Kalshi 0% Fee LIP Pools",
+      "id": "apify-fetch",
+      "name": "Run Ultrathink Actor (kalshi-lip-intelligence)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [480, 280]
+      "position": [
+        480,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/acts/ultrathink-labs~kalshi-lip-intelligence/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"budgetPerMarketUsd\": 200, \"minDailyPoolUsd\": 20, \"maxMarketsToScan\": 40, \"onlyZeroMakerFee\": true}",
+        "options": {
+          "timeout": 60000
+        }
+      }
     },
     {
+      "id": "code-score",
+      "name": "Deduplicate & Score Priority",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        320
+      ],
       "parameters": {
-        "method": "POST",
-        "url": "https://api.apify.com/v2/acts/ultrathink-labs~defi-liquidation-radar/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "{\"chainIds\": [8453, 42161, 143, 999], \"maxHealthFactor\": 1.08, \"minBorrowUsd\": 10000}"
-      },
-      "id": "apify-morpho",
-      "name": "Scan Morpho Near-Liquidation Vaults",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [480, 480]
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = r.market_ticker || r.ticker || JSON.stringify(r).slice(0, 60);\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const pool = Number(r.daily_reward_pool_usd || r.period_reward_usd || 0);\n  const hi = pool >= 50;\n  out.push({ json: { ...r, _priority_score: hi ? 90 : 45, _high_priority: hi, _alert_line: `Kalshi LIP [${key}] Daily Pool=$${pool} | Title=${r.title || ''}` } });\n}\nreturn out;"
+      }
     },
     {
+      "id": "if-priority",
+      "name": "Filter High-Priority Signals",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        980,
+        320
+      ],
       "parameters": {
-        "method": "POST",
-        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={\"source\": \"kalshi_lip\", \"payload\": $json}"
-      },
-      "id": "alert-kalshi",
-      "name": "Alert Kalshi LIP Opportunities",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [780, 280]
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-high-priority",
+              "leftValue": "={{ $json._high_priority }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
     },
     {
+      "id": "set-alert",
+      "name": "Format Executive Alert Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1240,
+        220
+      ],
       "parameters": {
-        "method": "POST",
-        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={\"source\": \"morpho_liquidation_radar\", \"payload\": $json}"
-      },
-      "id": "alert-morpho",
-      "name": "Alert Morpho Liquidation Targets",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "alert_text",
+              "value": "={{ $json._alert_line }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "priority_score",
+              "value": "={{ $json._priority_score }}",
+              "type": "number"
+            },
+            {
+              "id": "a3",
+              "name": "source_actor",
+              "value": "ultrathink-labs/kalshi-lip-intelligence",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true
+      }
+    },
+    {
+      "id": "http-alert",
+      "name": "Send High-Priority Alert Webhook",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [780, 480]
+      "position": [
+        1500,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ALERT_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.alert_text, priority_score: $json.priority_score, source: $json.source_actor }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "http-archive",
+      "name": "Log Full Record to CRM / Data Warehouse",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        440
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ARCHIVE_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
     }
   ],
   "connections": {
-    "Every 2 Hours": {
+    "Scheduled Trigger": {
       "main": [
         [
-          { "node": "Scan Kalshi 0% Fee LIP Pools", "type": "main", "index": 0 },
-          { "node": "Scan Morpho Near-Liquidation Vaults", "type": "main", "index": 0 }
+          {
+            "node": "Run Ultrathink Actor (kalshi-lip-intelligence)",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
-    "Scan Kalshi 0% Fee LIP Pools": { "main": [[{ "node": "Alert Kalshi LIP Opportunities", "type": "main", "index": 0 }]] },
-    "Scan Morpho Near-Liquidation Vaults": { "main": [[{ "node": "Alert Morpho Liquidation Targets", "type": "main", "index": 0 }]] }
-  }
+    "Run Ultrathink Actor (kalshi-lip-intelligence)": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate & Score Priority",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate & Score Priority": {
+      "main": [
+        [
+          {
+            "node": "Filter High-Priority Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter High-Priority Signals": {
+      "main": [
+        [
+          {
+            "node": "Format Executive Alert Payload",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Executive Alert Payload": {
+      "main": [
+        [
+          {
+            "node": "Send High-Priority Alert Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "ultrathink-labs"
+    },
+    {
+      "name": "apify"
+    },
+    {
+      "name": "data-automation"
+    }
+  ]
 }

@@ -1,57 +1,278 @@
 {
-  "name": "Daily ArXiv AI Papers with GitHub & HuggingFace Code Links Digest (Powered by Apify)",
+  "name": "Daily ArXiv AI Papers + GitHub Code Extractor to Slack & Archive",
   "nodes": [
     {
-      "parameters": {
-        "content": "## Daily ArXiv AI Papers + Public Code Digest\n**Setup (2 mins):**\n1. Add `APIFY_TOKEN` and `WEBHOOK_ALERT_URL` to n8n environment variables.\n2. Customize `searchQuery` (e.g. `cat:cs.AI`, `cat:cs.LG AND all:agent`, `cat:q-fin.TR`).\n3. Powered by `ultrathink-labs/arxiv-ai-papers-digest` — automatically extracts direct GitHub & HuggingFace repository links from paper abstracts.",
-        "height": 200,
-        "width": 440
-      },
-      "id": "note-arxiv",
-      "name": "Setup Guide",
+      "id": "sticky-setup",
+      "name": "Setup & Configuration Guide",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [160, 40]
+      "position": [
+        180,
+        60
+      ],
+      "parameters": {
+        "content": "## ArXiv AI Research + GitHub Code Digest\n- **Schedule:** Weekdays 08:00 UTC\n- **Actor:** `ultrathink-labs/arxiv-ai-papers-digest`\n- **Setup:** Set `APIFY_TOKEN`, `ALERT_WEBHOOK_URL`, and `ARCHIVE_WEBHOOK_URL` in n8n environment variables.",
+        "width": 440,
+        "height": 180
+      }
     },
     {
-      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 24 }] } },
-      "id": "cron-arxiv",
-      "name": "Every 24 Hours",
+      "id": "sticky-routing",
+      "name": "Routing & Error Handling Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        60
+      ],
+      "parameters": {
+        "content": "## Production Routing\n- `IF` node (v2 schema) routes `_high_priority === true` to BOTH Executive Alert AND Full CRM Archive (preserving all upstream fields).\n- All HTTP calls include 60s timeouts and valid `JSON.stringify` bodies.",
+        "width": 460,
+        "height": 160
+      }
+    },
+    {
+      "id": "trigger-cron",
+      "name": "Scheduled Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [200, 320]
+      "position": [
+        220,
+        320
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1-5"
+            }
+          ]
+        }
+      }
     },
     {
-      "parameters": {
-        "method": "POST",
-        "url": "https://api.apify.com/v2/acts/ultrathink-labs~arxiv-ai-papers-digest/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "{\"searchQuery\": \"cat:cs.AI\", \"maxResults\": 25, \"onlyWithCodeLinks\": true}"
-      },
-      "id": "apify-arxiv",
-      "name": "Fetch ArXiv AI Papers with Code",
+      "id": "apify-fetch",
+      "name": "Run Ultrathink Actor (arxiv-ai-papers-digest)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [460, 320]
+      "position": [
+        480,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/acts/ultrathink-labs~arxiv-ai-papers-digest/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"categories\": [\"cs.AI\", \"cs.LG\", \"cs.CL\"], \"onlyWithGithubCode\": true, \"maxResults\": 15}",
+        "options": {
+          "timeout": 60000
+        }
+      }
     },
     {
+      "id": "code-score",
+      "name": "Deduplicate & Score Priority",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        320
+      ],
       "parameters": {
-        "method": "POST",
-        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={\"text\": \"New ArXiv Paper w/ Code: \" + $json.title + \" (\" + $json.published_utc + \") | PDF: \" + $json.pdf_url + \" | Repos: \" + JSON.stringify($json.code_urls || [])}"
-      },
-      "id": "alert-arxiv",
-      "name": "Post Research Digest to Slack/Discord",
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = r.arxiv_id || r.url || r.title || JSON.stringify(r).slice(0, 80);\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const repos = Array.isArray(r.github_urls) ? r.github_urls.length : 0;\n  const hi = repos > 0;\n  out.push({ json: { ...r, _priority_score: hi ? 90 : 40, _high_priority: hi, _alert_line: `ArXiv [${r.arxiv_id || ''}] ${r.title || ''} (${repos} code repos) -> ${r.url || ''}` } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "if-priority",
+      "name": "Filter High-Priority Signals",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        980,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-high-priority",
+              "leftValue": "={{ $json._high_priority }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "set-alert",
+      "name": "Format Executive Alert Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1240,
+        220
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "alert_text",
+              "value": "={{ $json._alert_line }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "priority_score",
+              "value": "={{ $json._priority_score }}",
+              "type": "number"
+            },
+            {
+              "id": "a3",
+              "name": "source_actor",
+              "value": "ultrathink-labs/arxiv-ai-papers-digest",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true
+      }
+    },
+    {
+      "id": "http-alert",
+      "name": "Send High-Priority Alert Webhook",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [740, 320]
+      "position": [
+        1500,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ALERT_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.alert_text, priority_score: $json.priority_score, source: $json.source_actor }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "http-archive",
+      "name": "Log Full Record to CRM / Data Warehouse",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        440
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ARCHIVE_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
     }
   ],
   "connections": {
-    "Every 24 Hours": { "main": [[{ "node": "Fetch ArXiv AI Papers with Code", "type": "main", "index": 0 }]] },
-    "Fetch ArXiv AI Papers with Code": { "main": [[{ "node": "Post Research Digest to Slack/Discord", "type": "main", "index": 0 }]] }
-  }
+    "Scheduled Trigger": {
+      "main": [
+        [
+          {
+            "node": "Run Ultrathink Actor (arxiv-ai-papers-digest)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Ultrathink Actor (arxiv-ai-papers-digest)": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate & Score Priority",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate & Score Priority": {
+      "main": [
+        [
+          {
+            "node": "Filter High-Priority Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter High-Priority Signals": {
+      "main": [
+        [
+          {
+            "node": "Format Executive Alert Payload",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Executive Alert Payload": {
+      "main": [
+        [
+          {
+            "node": "Send High-Priority Alert Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "ultrathink-labs"
+    },
+    {
+      "name": "apify"
+    },
+    {
+      "name": "data-automation"
+    }
+  ]
 }

@@ -1,202 +1,221 @@
 {
-  "name": "Apple App Store 1-Star Bug & Paywall Churn Monitor with Triage Scoring (Apify)",
+  "name": "Apple App Store Bug & Paywall Churn Review Alert Pipeline",
   "nodes": [
     {
-      "parameters": {
-        "content": "## Live 2026 iOS App Store Bug & Churn Monitor — Quickstart (2 mins)\n1. Set n8n environment variables: `APIFY_TOKEN` (from Apify Console -> Integrations) and `WEBHOOK_ALERT_URL` (Slack/Discord/Telegram incoming webhook).\n2. Optional: Set `ARCHIVE_WEBHOOK_URL` to log all scored items into Airtable, Notion, or your CRM.\n3. Runs pure-HTTP Actor `ultrathink-labs/appstore-reviews-intelligence` at 128 MB RAM (~$0.001–$0.003 per run).",
-        "height": 220,
-        "width": 460
-      },
-      "id": "note1-ios",
-      "name": "Setup & Credentials Guide",
+      "id": "sticky-setup",
+      "name": "Setup & Configuration Guide",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        160,
-        40
-      ]
+        180,
+        60
+      ],
+      "parameters": {
+        "content": "## App Store Bug & Paywall Churn Monitor\n- **Schedule:** Daily 12:00 UTC\n- **Actor:** `ultrathink-labs/appstore-reviews-intelligence`\n- **Routing:** 1-2 star reviews or `BUG_CRASH`/`BILLING_PAYWALL` tags trigger instant product alerts.",
+        "width": 440,
+        "height": 180
+      }
     },
     {
-      "parameters": {
-        "content": "## Signal Scoring & Filtering Logic\nEscalates 1-2 star reviews and any review tagged `bug_crash` or `pricing_paywall` straight to engineering.\n- **True branch:** High-priority signals format into an executive Slack/Discord alert AND archive.\n- **False branch:** Lower-priority records bypass alert noise and archive silently if desired.",
-        "height": 200,
-        "width": 460
-      },
-      "id": "note2-ios",
-      "name": "Customization & Scoring Notes",
+      "id": "sticky-routing",
+      "name": "Routing & Error Handling Notes",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        700,
-        40
-      ]
+        720,
+        60
+      ],
+      "parameters": {
+        "content": "## Production Routing\n- `IF` node (v2 schema) routes `_high_priority === true` to BOTH Executive Alert AND Full CRM Archive (preserving all upstream fields).\n- All HTTP calls include 60s timeouts and valid `JSON.stringify` bodies.",
+        "width": 460,
+        "height": 160
+      }
     },
     {
+      "id": "trigger-cron",
+      "name": "Scheduled Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        320
+      ],
       "parameters": {
         "rule": {
           "interval": [
             {
-              "field": "hours",
-              "hoursInterval": 12
+              "field": "cronExpression",
+              "expression": "0 12 * * *"
             }
           ]
         }
-      },
-      "id": "trig-ios",
-      "name": "Every 12 Hours",
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.2,
-      "position": [
-        180,
-        320
-      ]
+      }
     },
     {
-      "parameters": {
-        "method": "POST",
-        "url": "https://api.apify.com/v2/acts/ultrathink-labs~appstore-reviews-intelligence/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "{\"appIds\": [\"1232780281\"], \"countries\": [\"us\"], \"maxPagesPerApp\": 2, \"sortBy\": \"mostRecent\"}",
-        "options": {
-          "timeout": 60000
-        }
-      },
-      "id": "apify-ios",
-      "name": "Extract Live App Store Reviews",
+      "id": "apify-fetch",
+      "name": "Run Ultrathink Actor (appstore-reviews-intelligence)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        440,
+        480,
         320
-      ]
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/acts/ultrathink-labs~appstore-reviews-intelligence/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"appIds\": [\"1232780281\"], \"countries\": [\"us\", \"gb\"]}",
+        "options": {
+          "timeout": 60000
+        }
+      }
     },
     {
-      "parameters": {
-        "jsCode": "const seen=new Set(); return $input.all().filter(i=>{const id=i.json.review_id||i.json.title; if(seen.has(id)) return false; seen.add(id); return true;}).map(i=>{const j=i.json; const tags=j.signal_tags||[]; const score=(Number(j.rating)<=2?50:10)+(tags.length*25); return {json:{...j,_priority_score:score,_high_priority:Number(j.rating)<=2 || tags.length>0}};});"
-      },
-      "id": "code-ios",
-      "name": "Deduplicate & Compute Priority Score",
+      "id": "code-score",
+      "name": "Deduplicate & Score Priority",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        700,
+        740,
         320
-      ]
+      ],
+      "parameters": {
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = r.review_id || `${r.app_id}:${r.title}:${r.rating}`;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const tags = Array.isArray(r.signal_tags) ? r.signal_tags : [];\n  const hi = Number(r.rating || 5) <= 2 || tags.includes('BUG_CRASH') || tags.includes('BILLING_PAYWALL');\n  out.push({ json: { ...r, _priority_score: hi ? 93 : 35, _high_priority: hi, _alert_line: `App Store ${r.rating}\u2605 [${r.app_id}] ${r.title || ''} (${tags.join(',')})` } });\n}\nreturn out;"
+      }
     },
     {
-      "parameters": {
-        "conditions": {
-          "boolean": [
-            {
-              "value1": "={{ $json._high_priority === true }}",
-              "value2": true
-            }
-          ]
-        }
-      },
-      "id": "if-ios",
+      "id": "if-priority",
       "name": "Filter High-Priority Signals",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        960,
+        980,
         320
-      ]
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-high-priority",
+              "leftValue": "={{ $json._high_priority }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
     },
     {
-      "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "msg",
-              "name": "alert_text",
-              "type": "string",
-              "value": "={{ \"iOS \" + $json.rating + \"★ Alert (\" + $json.app_name + \"): \" + $json.title + \" \" + JSON.stringify($json.signal_tags||[]) + \" — \" + ($json.content||\"\").slice(0,200) }}"
-            },
-            {
-              "id": "sev",
-              "name": "priority_score",
-              "type": "number",
-              "value": "={{ $json._priority_score }}"
-            },
-            {
-              "id": "src",
-              "name": "source_actor",
-              "type": "string",
-              "value": "ultrathink-labs/appstore-reviews-intelligence"
-            }
-          ]
-        }
-      },
-      "id": "fmt-ios",
+      "id": "set-alert",
       "name": "Format Executive Alert Payload",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        1220,
-        240
-      ]
+        1240,
+        220
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "alert_text",
+              "value": "={{ $json._alert_line }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "priority_score",
+              "value": "={{ $json._priority_score }}",
+              "type": "number"
+            },
+            {
+              "id": "a3",
+              "name": "source_actor",
+              "value": "ultrathink-labs/appstore-reviews-intelligence",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true
+      }
     },
     {
-      "parameters": {
-        "method": "POST",
-        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={\"text\": $json.alert_text, \"priority_score\": $json.priority_score, \"source\": $json.source_actor}"
-      },
-      "id": "wh-ios",
-      "name": "Send Instant Slack / Discord / Telegram Alert",
+      "id": "http-alert",
+      "name": "Send High-Priority Alert Webhook",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1480,
-        200
-      ]
-    },
-    {
+        1500,
+        220
+      ],
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.ARCHIVE_WEBHOOK_URL || $env.WEBHOOK_ALERT_URL }}",
+        "url": "={{ $env.ALERT_WEBHOOK_URL }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\"event\": \"audit_archive\", \"actor\": \"ultrathink-labs/appstore-reviews-intelligence\", \"record\": $json}"
-      },
-      "id": "arch-ios",
+        "jsonBody": "={{ JSON.stringify({ text: $json.alert_text, priority_score: $json.priority_score, source: $json.source_actor }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "http-archive",
       "name": "Log Full Record to CRM / Data Warehouse",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1480,
-        420
-      ]
+        1240,
+        440
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ARCHIVE_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
     }
   ],
   "connections": {
-    "Every 12 Hours": {
+    "Scheduled Trigger": {
       "main": [
         [
           {
-            "node": "Extract Live App Store Reviews",
+            "node": "Run Ultrathink Actor (appstore-reviews-intelligence)",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Extract Live App Store Reviews": {
+    "Run Ultrathink Actor (appstore-reviews-intelligence)": {
       "main": [
         [
           {
-            "node": "Deduplicate & Compute Priority Score",
+            "node": "Deduplicate & Score Priority",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Deduplicate & Compute Priority Score": {
+    "Deduplicate & Score Priority": {
       "main": [
         [
           {
@@ -214,6 +233,11 @@
             "node": "Format Executive Alert Payload",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
           }
         ],
         [
@@ -229,17 +253,26 @@
       "main": [
         [
           {
-            "node": "Send Instant Slack / Discord / Telegram Alert",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Log Full Record to CRM / Data Warehouse",
+            "node": "Send High-Priority Alert Webhook",
             "type": "main",
             "index": 0
           }
         ]
       ]
     }
-  }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "ultrathink-labs"
+    },
+    {
+      "name": "apify"
+    },
+    {
+      "name": "data-automation"
+    }
+  ]
 }

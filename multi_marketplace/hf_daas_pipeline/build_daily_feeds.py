@@ -69,32 +69,32 @@ FEEDS: list[dict[str, Any]] = [
         "dataset_slug": "ultrathink-taiwan-semi-revenue-sample",
         "pretty_name": "Taiwan TWSE Semiconductor Monthly Revenue (TSMC, Foxconn, MediaTek) — Daily Sample",
         "actor_slug": "taiwan-semiconductor-monthly-revenue",
-        "cfg": {"tickers": ["2330", "2317", "2454", "2382", "2308", "3711", "2303", "3231"], "limit": 15},
+        "cfg": {"symbols": ["2330", "2317", "2454", "2382", "2308", "3711", "2303", "3231", "6669", "3034"], "maxRecords": 15},
         "tags": ["taiwan", "semiconductors", "tsmc", "supply-chain", "quant", "finance"],
         "summary": "Official Taiwan Stock Exchange (TWSE) statutory monthly revenue filings translated from Traditional Chinese ROC-calendar JSON into clean English ISO-date records.",
     },
     {
         "dataset_slug": "ultrathink-eu-ted-tenders-sample",
-        "pretty_name": "European Union TED v3 & UK Public Procurement Tenders — Daily Sample",
+        "pretty_name": "European Union TED v3 Public Procurement Software & IT Tenders — Daily Sample",
         "actor_slug": "eu-ted-procurement-tenders",
-        "cfg": {"source": "eu_ted", "query": "software OR cloud OR cybersecurity", "limit": 20},
+        "cfg": {"countries": [], "keyword": "software", "includeUkFindATender": False, "daysBack": 14, "maxNotices": 20},
         "tags": ["procurement", "tenders", "european-union", "govtech", "b2b", "tabular"],
-        "summary": "Live official European Union Tenders Electronic Daily (TED v3) public contract notices across all 27 EU member states.",
+        "summary": "Live official European Union Tenders Electronic Daily (TED v3) public software procurement contract notices across all 27 EU member states.",
     },
     {
         "dataset_slug": "ultrathink-eu-kyb-bodacc-sample",
-        "pretty_name": "France INSEE/BODACC Insolvency & Pan-EU/LATAM KYB Signals — Daily Sample",
+        "pretty_name": "France BODACC Corporate Commercial Court Events (SIREN Entities) — Daily Sample",
         "actor_slug": "eu-latam-kyb-company-registry",
-        "cfg": {"mode": "france_bodacc", "query": "liquidation", "limit": 20},
+        "cfg": {"registry": "FR_BODACC", "query": "", "maxRecords": 20},
         "tags": ["kyb", "insolvency", "distressed-debt", "france", "europe", "finance"],
-        "summary": "Official French BODACC commercial court filings (bankruptcies, liquidations, receiverships) structured for credit-risk and distressed M&A workflows.",
+        "summary": "Official French DILA BODACC commercial court filings filtered strictly to corporate legal entities (SIREN / personnes morales, Licence Ouverte 2.0).",
     },
     {
         "dataset_slug": "ultrathink-eu-ctis-recalls-sample",
-        "pretty_name": "EU CTIS Clinical Trials & Global Product Safety Recalls — Daily Sample",
+        "pretty_name": "European Medicines Agency EU CTIS Oncology Clinical Trials — Daily Sample",
         "actor_slug": "eu-ctis-global-recalls-radar",
-        "cfg": {"mode": "eu_ctis", "query": "oncology", "limit": 20},
-        "tags": ["clinical-trials", "eu-ctis", "pharma", "regulatory", "healthcare", "recalls"],
+        "cfg": {"mode": "EU_CTIS_TRIALS", "keyword": "oncology", "maxRecords": 20},
+        "tags": ["clinical-trials", "eu-ctis", "pharma", "regulatory", "healthcare", "oncology"],
         "summary": "Official European Medicines Agency EU CTIS clinical trial filings structured for pharma competitive intelligence and regulatory tracking.",
     },
 ]
@@ -148,7 +148,7 @@ configs:
 
 - **Built UTC:** `{built_utc}`
 - **Sample Rows:** `{row_count}`
-- **Format:** Apache Parquet (`{feed['dataset_slug']}.parquet`) + `sample.jsonl`
+- **Format:** Apache Parquet (`data/train-00000-of-00001.parquet`) + `sample.jsonl`
 - **Source Engine:** `ultrathink-labs/{feed['actor_slug']}` (100% pure-HTTP, zero headless browser drift)
 
 ## Quickstart (`datasets` / DuckDB)
@@ -183,8 +183,14 @@ def main() -> None:
 
     for feed in FEEDS:
         t0 = time.perf_counter()
-        mod = load_actor_module(feed["actor_slug"])
-        rows = mod.collect_records(feed["cfg"])
+        try:
+            mod = load_actor_module(feed["actor_slug"])
+            rows = mod.collect_records(feed["cfg"])
+        except Exception as exc:
+            elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+            print(f"WARN {feed['dataset_slug']}: upstream exception ({exc}) ({elapsed_ms}ms)", file=sys.stderr)
+            receipt.append({"dataset_slug": feed["dataset_slug"], "rows": 0, "status": "ERROR", "error": str(exc)[:180], "elapsed_ms": elapsed_ms})
+            continue
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
         if not rows:
             print(f"WARN {feed['dataset_slug']}: 0 rows returned ({elapsed_ms}ms)", file=sys.stderr)
@@ -227,7 +233,9 @@ def main() -> None:
     manifest_path.write_text(json.dumps({"built_utc": built_utc, "feeds": receipt}, indent=2), encoding="utf-8")
     passed = sum(1 for r in receipt if r["status"] == "PASS")
     print(f"SUMMARY: {passed}/{len(FEEDS)} live Parquet datasets built & verified -> {manifest_path}")
-    if passed < len(FEEDS):
+    if "--allow-partial" not in sys.argv and passed < len(FEEDS):
+        sys.exit(1)
+    if passed == 0:
         sys.exit(1)
 
 

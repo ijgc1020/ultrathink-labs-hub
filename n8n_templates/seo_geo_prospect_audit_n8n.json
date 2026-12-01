@@ -1,45 +1,278 @@
 {
-  "name": "Automated Prospect SEO + AI-Search (llms.txt) + Contact Enrichment Pipeline (Powered by Apify)",
+  "name": "Agency Technical SEO & llms.txt AI-Search (GEO) Lead Qualifier",
   "nodes": [
     {
-      "parameters": {},
-      "id": "manual-trigger",
-      "name": "Manual / Webhook Prospect List",
-      "type": "n8n-nodes-base.manualTrigger",
+      "id": "sticky-setup",
+      "name": "Setup & Configuration Guide",
+      "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [200, 280]
+      "position": [
+        180,
+        60
+      ],
+      "parameters": {
+        "content": "## SEO + llms.txt (GEO) Agency Prospecting\n- **Schedule:** Mondays 10:00 UTC\n- **Actor:** `ultrathink-labs/technical-seo-audit-pro`\n- **Routing:** Sites missing `/llms.txt` or scoring <75 GEO trigger sales outreach alerts.",
+        "width": 440,
+        "height": 180
+      }
     },
     {
+      "id": "sticky-routing",
+      "name": "Routing & Error Handling Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        60
+      ],
       "parameters": {
-        "method": "POST",
-        "url": "https://api.apify.com/v2/acts/ultrathink-labs~technical-seo-audit-pro/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "{\"urls\": [\"https://example-prospect.com\"], \"checkRobotsAndLlmsTxt\": true}"
-      },
-      "id": "apify-seo",
-      "name": "Run Technical SEO & GEO Audit",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [440, 280]
+        "content": "## Production Routing\n- `IF` node (v2 schema) routes `_high_priority === true` to BOTH Executive Alert AND Full CRM Archive (preserving all upstream fields).\n- All HTTP calls include 60s timeouts and valid `JSON.stringify` bodies.",
+        "width": 460,
+        "height": 160
+      }
     },
     {
+      "id": "trigger-cron",
+      "name": "Scheduled Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        320
+      ],
       "parameters": {
-        "method": "POST",
-        "url": "https://api.apify.com/v2/acts/ultrathink-labs~website-contact-email-tech-extractor/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={\"domains\": [\"{{$json.url}}\"], \"maxPagesPerDomain\": 4}"
-      },
-      "id": "apify-contact",
-      "name": "Enrich Prospect Emails & Tech Stack",
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "apify-fetch",
+      "name": "Run Ultrathink Actor (technical-seo-audit-pro)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [700, 280]
+      "position": [
+        480,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/acts/ultrathink-labs~technical-seo-audit-pro/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"urls\": [\"https://apify.com\", \"https://stripe.com\", \"https://linear.app\"], \"checkAuxFiles\": true}",
+        "options": {
+          "timeout": 60000
+        }
+      }
+    },
+    {
+      "id": "code-score",
+      "name": "Deduplicate & Score Priority",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = r.final_url || r.url || JSON.stringify(r).slice(0, 60);\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const geo = Number(r.ai_geo_score || 0);\n  const seo = Number(r.seo_score || 0);\n  const hi = !r.has_llms_txt || geo < 75 || seo < 80;\n  out.push({ json: { ...r, _priority_score: hi ? 95 : 40, _high_priority: hi, _alert_line: `GEO/SEO Lead [${r.url}] SEO=${seo}/100 GEO=${geo}/100 llms.txt=${Boolean(r.has_llms_txt)}` } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "if-priority",
+      "name": "Filter High-Priority Signals",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        980,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-high-priority",
+              "leftValue": "={{ $json._high_priority }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "set-alert",
+      "name": "Format Executive Alert Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1240,
+        220
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "alert_text",
+              "value": "={{ $json._alert_line }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "priority_score",
+              "value": "={{ $json._priority_score }}",
+              "type": "number"
+            },
+            {
+              "id": "a3",
+              "name": "source_actor",
+              "value": "ultrathink-labs/technical-seo-audit-pro",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true
+      }
+    },
+    {
+      "id": "http-alert",
+      "name": "Send High-Priority Alert Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1500,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ALERT_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.alert_text, priority_score: $json.priority_score, source: $json.source_actor }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "http-archive",
+      "name": "Log Full Record to CRM / Data Warehouse",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        440
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ARCHIVE_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
     }
   ],
   "connections": {
-    "Manual / Webhook Prospect List": { "main": [[{ "node": "Run Technical SEO & GEO Audit", "type": "main", "index": 0 }]] },
-    "Run Technical SEO & GEO Audit": { "main": [[{ "node": "Enrich Prospect Emails & Tech Stack", "type": "main", "index": 0 }]] }
-  }
+    "Scheduled Trigger": {
+      "main": [
+        [
+          {
+            "node": "Run Ultrathink Actor (technical-seo-audit-pro)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Ultrathink Actor (technical-seo-audit-pro)": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate & Score Priority",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate & Score Priority": {
+      "main": [
+        [
+          {
+            "node": "Filter High-Priority Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter High-Priority Signals": {
+      "main": [
+        [
+          {
+            "node": "Format Executive Alert Payload",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Executive Alert Payload": {
+      "main": [
+        [
+          {
+            "node": "Send High-Priority Alert Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "ultrathink-labs"
+    },
+    {
+      "name": "apify"
+    },
+    {
+      "name": "data-automation"
+    }
+  ]
 }

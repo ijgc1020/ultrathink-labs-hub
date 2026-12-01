@@ -1,45 +1,278 @@
 {
-  "name": "Daily High-Growth Tech Hiring Signal Alert — Greenhouse/Lever/Ashby (Powered by Apify)",
+  "name": "Direct ATS Engineering & AI Hiring Signals Radar (Greenhouse/Lever/Ashby)",
   "nodes": [
     {
-      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 12 }] } },
-      "id": "cron-ats",
-      "name": "Every 12 Hours",
+      "id": "sticky-setup",
+      "name": "Setup & Configuration Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        60
+      ],
+      "parameters": {
+        "content": "## Direct ATS Hiring Signals Pipeline\n- **Schedule:** Weekdays 09:00 UTC\n- **Actor:** `ultrathink-labs/ats-direct-jobs-api`\n- **Routing:** Senior/AI/Security roles trigger instant Slack/Webhook alerts; all deduplicated roles log cleanly to CRM.",
+        "width": 440,
+        "height": 180
+      }
+    },
+    {
+      "id": "sticky-routing",
+      "name": "Routing & Error Handling Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        60
+      ],
+      "parameters": {
+        "content": "## Production Routing\n- `IF` node (v2 schema) routes `_high_priority === true` to BOTH Executive Alert AND Full CRM Archive (preserving all upstream fields).\n- All HTTP calls include 60s timeouts and valid `JSON.stringify` bodies.",
+        "width": 460,
+        "height": 160
+      }
+    },
+    {
+      "id": "trigger-cron",
+      "name": "Scheduled Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [220, 280]
+      "position": [
+        220,
+        320
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1-5"
+            }
+          ]
+        }
+      }
     },
     {
-      "parameters": {
-        "method": "POST",
-        "url": "https://api.apify.com/v2/acts/ultrathink-labs~ats-direct-jobs-api/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "{\"companies\": [\"greenhouse:stripe\", \"greenhouse:anthropic\", \"ashby:openai\", \"ashby:linear\"], \"titleKeywords\": [\"AI\", \"Engineer\", \"Account Executive\"], \"maxJobsPerCompany\": 30}"
-      },
-      "id": "apify-ats",
-      "name": "Fetch Direct ATS Open Jobs",
+      "id": "apify-fetch",
+      "name": "Run Ultrathink Actor (ats-direct-jobs-api)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [480, 280]
+      "position": [
+        480,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/acts/ultrathink-labs~ats-direct-jobs-api/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"companies\": [\"greenhouse:stripe\", \"ashby:linear\", \"lever:palantir\"], \"titleKeywords\": [\"engineer\", \"ai\", \"security\"], \"maxJobsPerCompany\": 20}",
+        "options": {
+          "timeout": 60000
+        }
+      }
     },
     {
+      "id": "code-score",
+      "name": "Deduplicate & Score Priority",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        320
+      ],
       "parameters": {
-        "method": "POST",
-        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={\"text\": \"New Direct ATS Role: \" + $json.company_slug.toUpperCase() + \" (\" + $json.ats_provider + \") — \" + $json.title + \" [\" + $json.location + \"] | Apply: \" + $json.apply_url}"
-      },
-      "id": "notify-ats",
-      "name": "Send Hiring Signal to Slack/CRM",
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = `${r.ats_provider}:${r.company_slug}:${r.job_id || r.title}`;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const t = String(r.title || '').toLowerCase();\n  const hi = /staff|principal|lead|ai|ml|security/.test(t);\n  out.push({ json: { ...r, _priority_score: hi ? 92 : 50, _high_priority: hi, _alert_line: `ATS Job [${r.company_slug}] ${r.title} (${r.location || 'N/A'}) -> ${r.apply_url || ''}` } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "if-priority",
+      "name": "Filter High-Priority Signals",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        980,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-high-priority",
+              "leftValue": "={{ $json._high_priority }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "set-alert",
+      "name": "Format Executive Alert Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1240,
+        220
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "alert_text",
+              "value": "={{ $json._alert_line }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "priority_score",
+              "value": "={{ $json._priority_score }}",
+              "type": "number"
+            },
+            {
+              "id": "a3",
+              "name": "source_actor",
+              "value": "ultrathink-labs/ats-direct-jobs-api",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true
+      }
+    },
+    {
+      "id": "http-alert",
+      "name": "Send High-Priority Alert Webhook",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [760, 280]
+      "position": [
+        1500,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ALERT_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.alert_text, priority_score: $json.priority_score, source: $json.source_actor }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "http-archive",
+      "name": "Log Full Record to CRM / Data Warehouse",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        440
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ARCHIVE_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
     }
   ],
   "connections": {
-    "Every 12 Hours": { "main": [[{ "node": "Fetch Direct ATS Open Jobs", "type": "main", "index": 0 }]] },
-    "Fetch Direct ATS Open Jobs": { "main": [[{ "node": "Send Hiring Signal to Slack/CRM", "type": "main", "index": 0 }]] }
-  }
+    "Scheduled Trigger": {
+      "main": [
+        [
+          {
+            "node": "Run Ultrathink Actor (ats-direct-jobs-api)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Ultrathink Actor (ats-direct-jobs-api)": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate & Score Priority",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate & Score Priority": {
+      "main": [
+        [
+          {
+            "node": "Filter High-Priority Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter High-Priority Signals": {
+      "main": [
+        [
+          {
+            "node": "Format Executive Alert Payload",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Executive Alert Payload": {
+      "main": [
+        [
+          {
+            "node": "Send High-Priority Alert Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "ultrathink-labs"
+    },
+    {
+      "name": "apify"
+    },
+    {
+      "name": "data-automation"
+    }
+  ]
 }

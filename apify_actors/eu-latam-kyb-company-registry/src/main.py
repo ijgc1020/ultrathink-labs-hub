@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pan-EU & LATAM KYB Registry + Live EU VIES VAT Validator (128 MB Pure-HTTP)."""
+"""Pan-EU & LATAM Corporate KYB Registry + EU VIES VAT Validator (Pure HTTP, 128 MB, GDPR-filtered)."""
 from __future__ import annotations
 
 import asyncio
@@ -12,145 +12,162 @@ import urllib.request
 from datetime import datetime, timezone
 from typing import Any
 
-UA = "UltrathinkKYB/1.0"
 
-
-def _req(url: str, body: dict | None = None) -> Any:
-    h = {"User-Agent": UA, "Accept": "application/json"}
-    data = None
-    method = "GET"
+def _req(url: str, body: dict[str, Any] | None = None) -> Any:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"User-Agent": "UltrathinkLabs/2.1", "Accept": "application/json"}
     if body is not None:
-        data = json.dumps(body).encode("utf-8")
-        h["Content-Type"] = "application/json"
-        method = "POST"
-    with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=h, method=method), timeout=18) as r:
-        return json.loads(r.read().decode("utf-8"))
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, method="POST" if body is not None else "GET", headers=headers)
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _clean_odsql(val: str) -> str:
+    return re.sub(r'["\\\r\n;]', " ", str(val or "")).strip()[:120]
 
 
 def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
-    reg = str(cfg.get("registry") or "FR_INSEE").upper()
-    q = str(cfg.get("query") or "mistral").strip()
-    vat_cc = str(cfg.get("vatCountryCode") or "IE").strip().upper()
-    limit = max(1, min(50, int(cfg.get("maxRecords", 15))))
-    now_iso = datetime.now(timezone.utc).isoformat()
-    out: list[dict[str, Any]] = []
+    reg = str(cfg.get("registry") or "FR_INSEE").upper().strip()
+    raw_q = cfg.get("query")
+    q = str(raw_q).strip() if raw_q is not None else ("mistral" if reg == "FR_INSEE" else "")
+    vat_cc = re.sub(r"[^A-Za-z]", "", str(cfg.get("vatCountry") or "")).upper()[:2]
+    limit = max(1, min(50, int(cfg.get("maxRecords") or 15)))
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    if reg == "EU_VIES_VAT":
-        clean_vat = re.sub(r"[^A-Za-z0-9]", "", q)
-        d = _req("https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number", {"countryCode": vat_cc, "vatNumber": clean_vat})
-        out.append({
-            "timestamp_utc": now_iso, "registry": reg, "entity_id": f"{vat_cc}{clean_vat}",
-            "legal_name": str(d.get("name") or ""), "country": vat_cc,
-            "status": "VALID" if d.get("valid") else "INVALID",
-            "city": str(d.get("address") or "")[:120], "activity_or_role": "EU VIES VAT",
-            "extra_details": str(d.get("requestDate") or ""),
-        })
-    elif reg == "FR_BODACC":
-        url = f"https://bodacc-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/annonces-commerciales/records?limit={limit}&order_by=dateparution%20desc"
-        if q:
-            url += "&where=" + urllib.parse.quote(f'search(commercant,"{q}")')
-        d = _req(url)
-        for r in d.get("results") or []:
-            siren = r["registre"][0] if isinstance(r.get("registre"), list) and r.get("registre") else str(r.get("registre") or "")
-            out.append({
-                "timestamp_utc": now_iso, "registry": reg, "entity_id": str(siren or r.get("id") or ""),
-                "legal_name": str(r.get("commercant") or ""), "country": "FR",
-                "status": str(r.get("familleavis_lib") or ""), "city": str(r.get("ville") or ""),
-                "activity_or_role": str(r.get("typeavis_lib") or ""), "extra_details": str(r.get("url_complete") or ""),
-            })
-    elif reg == "PL_BIALA_LISTA":
-        nip = re.sub(r"\D", "", q)
-        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        d = _req(f"https://wl-api.mf.gov.pl/api/search/nip/{nip}?date={today}")
-        s = ((d.get("result") or {}).get("subject")) or {}
-        if s:
-            out.append({
-                "timestamp_utc": now_iso, "registry": reg, "entity_id": str(s.get("nip") or nip),
-                "legal_name": str(s.get("name") or ""), "country": "PL",
-                "status": str(s.get("statusVat") or ""), "city": str(s.get("workingAddress") or s.get("residenceAddress") or "")[:120],
-                "activity_or_role": f"KRS:{s.get('krs','')} REGON:{s.get('regon','')}",
-                "extra_details": ", ".join((s.get("accountNumbers") or [])[:5]),
-            })
-    elif reg == "CZ_ARES":
-        ico = re.sub(r"\D", "", q)
-        d = _req(f"https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/{ico}")
-        out.append({
-            "timestamp_utc": now_iso, "registry": reg, "entity_id": str(d.get("ico") or ico),
-            "legal_name": str(d.get("obchodniJmeno") or ""), "country": "CZ", "status": "ACTIVE",
-            "city": str((d.get("sidlo") or {}).get("textovaAdresa") or "")[:120],
-            "activity_or_role": str(d.get("dic") or ""), "extra_details": ", ".join((d.get("czNace") or [])[:6]),
-        })
-    elif reg == "NO_BRREG":
-        d = _req(f"https://data.brreg.no/enhetsregisteret/api/enheter?navn={urllib.parse.quote(q)}&size={limit}")
-        for e in ((d.get("_embedded") or {}).get("enheter")) or []:
-            out.append({
-                "timestamp_utc": now_iso, "registry": reg, "entity_id": str(e.get("organisasjonsnummer") or ""),
-                "legal_name": str(e.get("navn") or ""), "country": "NO",
-                "status": "BANKRUPT" if e.get("konkurs") else "ACTIVE",
-                "city": str((e.get("forretningsadresse") or {}).get("poststed") or ""),
-                "activity_or_role": str((e.get("organisasjonsform") or {}).get("beskrivelse") or ""),
-                "extra_details": f"employees={e.get('antallAnsatte', 0)} vat={e.get('registrertIMvaregisteret', False)}",
-            })
-    elif reg == "BR_CNPJ":
-        cnpj = re.sub(r"\D", "", q)
-        d = _req(f"https://brasilapi.com.br/api/cnpj/v1/{cnpj}")
-        partners = ", ".join(p.get("nome_socio", "") for p in (d.get("qsa") or [])[:5])
-        out.append({
-            "timestamp_utc": now_iso, "registry": reg, "entity_id": str(d.get("cnpj") or cnpj),
-            "legal_name": str(d.get("razao_social") or ""), "country": "BR",
-            "status": str(d.get("descricao_situacao_cadastral") or ""), "city": f"{d.get('municipio','')}/{d.get('uf','')}",
-            "activity_or_role": str(d.get("cnae_fiscal_descricao") or "")[:140], "extra_details": partners[:200],
-        })
-    elif reg == "GLEIF_LEI":
-        d = _req(f"https://api.gleif.org/api/v1/lei-records?filter[entity.legalName]={urllib.parse.quote(q)}&page[size]={limit}")
-        for rec in d.get("data") or []:
-            ent = (rec.get("attributes") or {}).get("entity") or {}
-            out.append({
-                "timestamp_utc": now_iso, "registry": reg, "entity_id": str(rec.get("id") or ""),
-                "legal_name": str((ent.get("legalName") or {}).get("name") or ""),
-                "country": str((ent.get("headquartersAddress") or {}).get("country") or ""),
-                "status": str(ent.get("status") or ""),
-                "city": str((ent.get("headquartersAddress") or {}).get("city") or ""),
-                "activity_or_role": str(ent.get("jurisdiction") or ""),
-                "extra_details": str(((rec.get("attributes") or {}).get("registration") or {}).get("status") or ""),
-            })
-    else:
-        d = _req(f"https://recherche-entreprises.api.gouv.fr/search?q={urllib.parse.quote(q)}&per_page={limit}")
-        for c in d.get("results") or []:
-            dirs = ", ".join(f"{x.get('prenoms','')} {x.get('nom') or x.get('denomination','')}".strip() for x in (c.get("dirigeants") or [])[:4])
-            out.append({
-                "timestamp_utc": now_iso, "registry": "FR_INSEE", "entity_id": str(c.get("siren") or ""),
-                "legal_name": str(c.get("nom_complet") or ""), "country": "FR",
-                "status": str(c.get("categorie_entreprise") or "ACTIVE"),
-                "city": str((c.get("siege") or {}).get("libelle_commune") or ""),
-                "activity_or_role": str(c.get("activite_principale") or ""), "extra_details": dirs[:200],
-            })
-    return out
+    try:
+        if reg == "EU_VIES_VAT":
+            clean_vat = re.sub(r"[^A-Za-z0-9]", "", q).upper()
+            cc = vat_cc or "IE"
+            if clean_vat.startswith(cc):
+                clean_vat = clean_vat[len(cc):]
+            if not clean_vat:
+                return [{"registry": "EU_VIES_VAT", "error": "Provide a valid VAT number", "scraped_utc": now}]
+            d = _req("https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number", {"countryCode": cc, "vatNumber": clean_vat})
+            return [{"registry": "EU_VIES_VAT", **d, "scraped_utc": now}]
+
+        if reg == "FR_BODACC":
+            # Filter strictly to corporate entities (personnes morales with SIREN) for GDPR compliance + Licence Ouverte 2.0
+            where_parts = ['registre is not null']
+            cq = _clean_odsql(q)
+            if cq:
+                where_parts.append(f'search(commercant,"{cq}")')
+            where_qs = "&where=" + urllib.parse.quote(" AND ".join(where_parts))
+            d = _req(f"https://bodacc-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/annonces-commerciales/records?limit={min(50, limit * 2)}&order_by=dateparution%20desc{where_qs}")
+            out: list[dict[str, Any]] = []
+            for r in d.get("results") or []:
+                siren = (r.get("registre") or [""])[0] if isinstance(r.get("registre"), list) else str(r.get("registre") or "")
+                # Skip sole-proprietor natural person records without 9-digit corporate SIREN or with personal civil-status notices
+                siren_digits = re.sub(r"\D", "", siren)
+                if len(siren_digits) < 9:
+                    continue
+                out.append({
+                    "registry": "FR_BODACC_CORPORATE",
+                    "entity_id": siren_digits[:9],
+                    "legal_name": r.get("commercant") or "",
+                    "status": r.get("familleavis_lib") or r.get("familleavis") or "",
+                    "country": "FR",
+                    "city": r.get("ville") or "",
+                    "extra_details": f"{r.get('typeavis_lib') or ''} | {r.get('tribunal') or ''}",
+                    "published_date": r.get("dateparution") or "",
+                    "attribution": "Source: DILA BODACC (Licence Ouverte 2.0)",
+                    "scraped_utc": now,
+                })
+                if len(out) >= limit:
+                    break
+            return out
+
+        if reg == "PL_BIALA_LISTA":
+            nip = re.sub(r"\D", "", q)
+            if len(nip) != 10:
+                return [{"registry": "PL_BIALA_LISTA", "error": "Provide a 10-digit Polish NIP", "scraped_utc": now}]
+            today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            s = (_req(f"https://wl-api.mf.gov.pl/api/search/nip/{nip}?date={today}").get("result") or {}).get("subject")
+            return [{
+                "registry": "PL_BIALA_LISTA", "entity_id": s.get("nip"), "legal_name": s.get("name"),
+                "status": s.get("statusVat"), "country": "PL", "city": s.get("workingAddress") or s.get("residenceAddress") or "",
+                "extra_details": json.dumps(s.get("accountNumbers") or []), "scraped_utc": now,
+            }] if s else []
+
+        if reg == "CZ_ARES":
+            ico = re.sub(r"\D", "", q)
+            if len(ico) != 8:
+                return [{"registry": "CZ_ARES", "error": "Provide an 8-digit Czech ICO", "scraped_utc": now}]
+            d = _req(f"https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/{ico}")
+            return [{
+                "registry": "CZ_ARES", "entity_id": d.get("ico") or ico, "legal_name": d.get("obchodniJmeno") or "",
+                "status": "ACTIVE", "country": "CZ", "city": (d.get("sidlo") or {}).get("textovaAdresa") or "",
+                "extra_details": d.get("dic") or "", "scraped_utc": now,
+            }]
+
+        if reg == "NO_BRREG":
+            d = _req(f"https://data.brreg.no/enhetsregisteret/api/enheter?navn={urllib.parse.quote(q or 'equinor')}&size={limit}")
+            return [{
+                "registry": "NO_BRREG", "entity_id": e.get("organisasjonsnummer"), "legal_name": e.get("navn"),
+                "status": "BANKRUPT" if e.get("konkurs") else "ACTIVE", "country": "NO",
+                "city": (e.get("forretningsadresse") or {}).get("poststed") or "",
+                "extra_details": (e.get("organisasjonsform") or {}).get("beskrivelse") or "", "scraped_utc": now,
+            } for e in (d.get("_embedded") or {}).get("enheter") or []]
+
+        if reg == "BR_CNPJ":
+            cnpj = re.sub(r"\D", "", q)
+            if len(cnpj) != 14:
+                return [{"registry": "BR_CNPJ", "error": "Provide a 14-digit Brazilian CNPJ", "scraped_utc": now}]
+            d = _req(f"https://brasilapi.com.br/api/cnpj/v1/{cnpj}")
+            return [{
+                "registry": "BR_CNPJ", "entity_id": d.get("cnpj"), "legal_name": d.get("razao_social"),
+                "status": d.get("descricao_situacao_cadastral"), "country": "BR", "city": d.get("municipio") or "",
+                "extra_details": d.get("cnae_fiscal_descricao") or "", "scraped_utc": now,
+            }]
+
+        if reg == "GLEIF_LEI":
+            d = _req(f"https://api.gleif.org/api/v1/lei-records?filter[entity.legalName]={urllib.parse.quote(q or 'SAP')}&page[size]={limit}")
+            return [{
+                "registry": "GLEIF_LEI", "entity_id": r.get("id"),
+                "legal_name": ((r.get("attributes") or {}).get("entity") or {}).get("legalName", {}).get("name", ""),
+                "status": ((r.get("attributes") or {}).get("entity") or {}).get("status", ""),
+                "country": ((r.get("attributes") or {}).get("entity") or {}).get("jurisdiction", ""),
+                "city": (((r.get("attributes") or {}).get("entity") or {}).get("headquartersAddress") or {}).get("city", ""),
+                "extra_details": ((r.get("attributes") or {}).get("registration") or {}).get("status", ""), "scraped_utc": now,
+            } for r in d.get("data") or []]
+
+        # Default: FR_INSEE (corporate entities only, omits personal natural-person names by default for GDPR safety)
+        d = _req(f"https://recherche-entreprises.api.gouv.fr/search?q={urllib.parse.quote(q or 'mistral')}&per_page={limit}")
+        return [{
+            "registry": "FR_INSEE", "entity_id": c.get("siren") or "",
+            "legal_name": c.get("nom_complet") or c.get("nom_raison_sociale") or "",
+            "status": c.get("etat_administratif") or "A", "country": "FR",
+            "city": (c.get("siege") or {}).get("libelle_commune") or "",
+            "extra_details": f"NAF:{c.get('activite_principale') or ''} | Cat:{c.get('categorie_entreprise') or ''}",
+            "attribution": "Source: INSEE/DINUM (Licence Ouverte 2.0)",
+            "scraped_utc": now,
+        } for c in d.get("results") or []]
+    except Exception as exc:
+        return [{"registry": reg, "error": f"Upstream registry request failed: {str(exc)[:160]}", "scraped_utc": now}]
 
 
-async def run_apify() -> None:
+async def main() -> None:
     from apify import Actor  # type: ignore
 
     async with Actor:
         cfg = await Actor.get_input() or {}
-        is_paying = os.environ.get("APIFY_USER_IS_PAYING") == "1"
+        is_paying = bool(os.environ.get("APIFY_IS_AT_HOME") and os.environ.get("APIFY_USER_IS_PAYING") == "1")
         rows = collect_records(cfg)
         if not is_paying and len(rows) > 20:
             rows = rows[:20]
         for rec in rows:
-            await Actor.push_data(rec)
             try:
                 res = await Actor.charge(event_name="kyb-record", count=1)
                 if getattr(res, "event_charge_limit_reached", False):
                     break
-            except Exception:
-                pass
-        await Actor.set_status_message(f"Verified {len(rows)} cross-border KYB/VAT records.")
+            except Exception as exc:
+                Actor.log.warning(f"Charge skipped (kyb-record): {exc}")
+            await Actor.push_data(rec)
+        await Actor.set_status_message(f"Done: {len(rows)} KYB registry records.")
 
 
 if __name__ == "__main__":
-    if "--local" in sys.argv or not os.environ.get("APIFY_IS_AT_HOME"):
-        out = collect_records({"registry": "FR_INSEE", "query": "mistral", "maxRecords": 3})
-        print(json.dumps({"actor": "eu-latam-kyb-company-registry", "count": len(out), "top2": out[:2]}, indent=2))
+    if "--local" in sys.argv:
+        print(json.dumps(collect_records({"registry": "FR_BODACC", "query": "", "maxRecords": 3}), indent=2, ensure_ascii=False))
     else:
-        asyncio.run(run_apify())
+        asyncio.run(main())

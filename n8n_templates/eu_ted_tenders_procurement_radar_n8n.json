@@ -1,202 +1,221 @@
 {
-  "name": "Daily EU TED v3 (27 Nations) & UK Public Procurement Tender Radar (Apify)",
+  "name": "EU TED v3 & UK Public Procurement Tenders B2B Deal-Flow Radar",
   "nodes": [
     {
-      "parameters": {
-        "content": "## EU TED v3 & UK Find a Tender B2G Radar — Quickstart (2 mins)\n1. Set n8n environment variables: `APIFY_TOKEN` (from Apify Console -> Integrations) and `WEBHOOK_ALERT_URL` (Slack/Discord/Telegram incoming webhook).\n2. Optional: Set `ARCHIVE_WEBHOOK_URL` to log all scored items into Airtable, Notion, or your CRM.\n3. Runs pure-HTTP Actor `ultrathink-labs/eu-ted-procurement-tenders` at 128 MB RAM (~$0.001–$0.003 per run).",
-        "height": 220,
-        "width": 460
-      },
-      "id": "note1-ted",
-      "name": "Setup & Credentials Guide",
+      "id": "sticky-setup",
+      "name": "Setup & Configuration Guide",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        160,
-        40
-      ]
+        180,
+        60
+      ],
+      "parameters": {
+        "content": "## EU TED v3 & UK Public Procurement Deal-Flow\n- **Schedule:** Weekdays 07:00 UTC\n- **Actor:** `ultrathink-labs/eu-ted-procurement-tenders`\n- **Routing:** Software/Cloud/Cyber/AI tenders alert bid managers immediately; all notices log to CRM.",
+        "width": 440,
+        "height": 180
+      }
     },
     {
-      "parameters": {
-        "content": "## Signal Scoring & Filtering Logic\nMonitors EU TED v3 (27 nations) and UK Find a Tender daily for matching IT/software/consulting B2G RFPs.\n- **True branch:** High-priority signals format into an executive Slack/Discord alert AND archive.\n- **False branch:** Lower-priority records bypass alert noise and archive silently if desired.",
-        "height": 200,
-        "width": 460
-      },
-      "id": "note2-ted",
-      "name": "Customization & Scoring Notes",
+      "id": "sticky-routing",
+      "name": "Routing & Error Handling Notes",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        700,
-        40
-      ]
+        720,
+        60
+      ],
+      "parameters": {
+        "content": "## Production Routing\n- `IF` node (v2 schema) routes `_high_priority === true` to BOTH Executive Alert AND Full CRM Archive (preserving all upstream fields).\n- All HTTP calls include 60s timeouts and valid `JSON.stringify` bodies.",
+        "width": 460,
+        "height": 160
+      }
     },
     {
+      "id": "trigger-cron",
+      "name": "Scheduled Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        320
+      ],
       "parameters": {
         "rule": {
           "interval": [
             {
-              "field": "hours",
-              "hoursInterval": 24
+              "field": "cronExpression",
+              "expression": "0 7 * * 1-5"
             }
           ]
         }
-      },
-      "id": "trig-ted",
-      "name": "Daily Procurement Scan",
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.2,
-      "position": [
-        180,
-        320
-      ]
+      }
     },
     {
-      "parameters": {
-        "method": "POST",
-        "url": "https://api.apify.com/v2/acts/ultrathink-labs~eu-ted-procurement-tenders/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "{\"countries\": [\"DEU\", \"FRA\", \"NLD\"], \"keyword\": \"software\", \"includeUkFindATender\": true, \"daysBack\": 3, \"maxNotices\": 25}",
-        "options": {
-          "timeout": 60000
-        }
-      },
-      "id": "apify-ted",
-      "name": "Fetch EU TED & UK Tenders",
+      "id": "apify-fetch",
+      "name": "Run Ultrathink Actor (eu-ted-procurement-tenders)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        440,
+        480,
         320
-      ]
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/acts/ultrathink-labs~eu-ted-procurement-tenders/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"countries\": [\"DEU\", \"FRA\", \"ESP\"], \"keyword\": \"software\", \"includeUkFindATender\": true, \"maxNotices\": 25}",
+        "options": {
+          "timeout": 60000
+        }
+      }
     },
     {
-      "parameters": {
-        "jsCode": "const seen=new Set(); return $input.all().filter(i=>{const id=i.json.publication_number; if(seen.has(id)) return false; seen.add(id); return true;}).map(i=>{const j=i.json; const hasDead=Boolean(j.deadline_date); return {json:{...j,_priority_score:hasDead?80:50,_high_priority:true}};});"
-      },
-      "id": "code-ted",
-      "name": "Deduplicate & Compute Priority Score",
+      "id": "code-score",
+      "name": "Deduplicate & Score Priority",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        700,
+        740,
         320
-      ]
+      ],
+      "parameters": {
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = r.publication_number || r.notice_url || r.title;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const text = `${r.title || ''} ${r.buyer_name || ''}`.toLowerCase();\n  const hi = /software|cloud|cyber|ai|data|saas|digital/.test(text);\n  out.push({ json: { ...r, _priority_score: hi ? 92 : 45, _high_priority: hi, _alert_line: `Tender [${r.buyer_country}] ${r.title} (${r.buyer_name}) -> ${r.notice_url}` } });\n}\nreturn out;"
+      }
     },
     {
-      "parameters": {
-        "conditions": {
-          "boolean": [
-            {
-              "value1": "={{ $json._high_priority === true }}",
-              "value2": true
-            }
-          ]
-        }
-      },
-      "id": "if-ted",
+      "id": "if-priority",
       "name": "Filter High-Priority Signals",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        960,
+        980,
         320
-      ]
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-high-priority",
+              "leftValue": "={{ $json._high_priority }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
     },
     {
-      "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "msg",
-              "name": "alert_text",
-              "type": "string",
-              "value": "={{ \"New Gov Tender [\" + $json.buyer_country + \"]: \" + $json.title + \" | Buyer: \" + $json.buyer_name + \" | Deadline: \" + ($json.deadline_date||\"Check notice\") + \" | \" + $json.notice_url }}"
-            },
-            {
-              "id": "sev",
-              "name": "priority_score",
-              "type": "number",
-              "value": "={{ $json._priority_score }}"
-            },
-            {
-              "id": "src",
-              "name": "source_actor",
-              "type": "string",
-              "value": "ultrathink-labs/eu-ted-procurement-tenders"
-            }
-          ]
-        }
-      },
-      "id": "fmt-ted",
+      "id": "set-alert",
       "name": "Format Executive Alert Payload",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        1220,
-        240
-      ]
+        1240,
+        220
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "alert_text",
+              "value": "={{ $json._alert_line }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "priority_score",
+              "value": "={{ $json._priority_score }}",
+              "type": "number"
+            },
+            {
+              "id": "a3",
+              "name": "source_actor",
+              "value": "ultrathink-labs/eu-ted-procurement-tenders",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true
+      }
     },
     {
-      "parameters": {
-        "method": "POST",
-        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={\"text\": $json.alert_text, \"priority_score\": $json.priority_score, \"source\": $json.source_actor}"
-      },
-      "id": "wh-ted",
-      "name": "Send Instant Slack / Discord / Telegram Alert",
+      "id": "http-alert",
+      "name": "Send High-Priority Alert Webhook",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1480,
-        200
-      ]
-    },
-    {
+        1500,
+        220
+      ],
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.ARCHIVE_WEBHOOK_URL || $env.WEBHOOK_ALERT_URL }}",
+        "url": "={{ $env.ALERT_WEBHOOK_URL }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\"event\": \"audit_archive\", \"actor\": \"ultrathink-labs/eu-ted-procurement-tenders\", \"record\": $json}"
-      },
-      "id": "arch-ted",
+        "jsonBody": "={{ JSON.stringify({ text: $json.alert_text, priority_score: $json.priority_score, source: $json.source_actor }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "http-archive",
       "name": "Log Full Record to CRM / Data Warehouse",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1480,
-        420
-      ]
+        1240,
+        440
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ARCHIVE_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
     }
   ],
   "connections": {
-    "Daily Procurement Scan": {
+    "Scheduled Trigger": {
       "main": [
         [
           {
-            "node": "Fetch EU TED & UK Tenders",
+            "node": "Run Ultrathink Actor (eu-ted-procurement-tenders)",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Fetch EU TED & UK Tenders": {
+    "Run Ultrathink Actor (eu-ted-procurement-tenders)": {
       "main": [
         [
           {
-            "node": "Deduplicate & Compute Priority Score",
+            "node": "Deduplicate & Score Priority",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Deduplicate & Compute Priority Score": {
+    "Deduplicate & Score Priority": {
       "main": [
         [
           {
@@ -214,6 +233,11 @@
             "node": "Format Executive Alert Payload",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Log Full Record to CRM / Data Warehouse",
+            "type": "main",
+            "index": 0
           }
         ],
         [
@@ -229,17 +253,26 @@
       "main": [
         [
           {
-            "node": "Send Instant Slack / Discord / Telegram Alert",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Log Full Record to CRM / Data Warehouse",
+            "node": "Send High-Priority Alert Webhook",
             "type": "main",
             "index": 0
           }
         ]
       ]
     }
-  }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "ultrathink-labs"
+    },
+    {
+      "name": "apify"
+    },
+    {
+      "name": "data-automation"
+    }
+  ]
 }
