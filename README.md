@@ -4,7 +4,14 @@
 [![AI-Search GEO](https://eurocompliancestudio.com/badge/geo?domain=eurocompliancestudio.com&score=100)](https://eurocompliancestudio.com/llms-txt-generator)
 [![EU Compliance](https://eurocompliancestudio.com/badge/compliance?domain=eurocompliancestudio.com&score=100)](https://eurocompliancestudio.com/bfsg-accessibility-check)
 
-**27 ultra-lean (`128 MB` RAM) structured JSON APIs**, **24 free EN/DE/FR/ES compliance & AI-commerce tools**, **23 Cloudflare Edge REST endpoints**, **23 Google Connected Apps ready Remote MCP tools**, **13 n8n AI-ready workflows**, **9 daily Apache Parquet datasets**, our **Shopify App (`Ultrathink GEO & Recall Shield`)**, and **Chrome Web Store Extension (`GEO & llms.txt SEO Auditor`)**.
+**27 ultra-lean (`128 MB` RAM) structured JSON APIs**, **24 free EN/DE/FR/ES compliance & AI-commerce tools**, **25 Cloudflare Edge REST endpoints**, **24 Google Connected Apps ready Remote MCP tools**, **Google A2A Agent Card + Markdown-for-Agents**, **Top-30 2026 Google UCP Leaderboard**, **Head-to-Head Brand Battle Cards**, **Free GitHub Action + Embeddable Blog Widget**, **14 n8n AI-ready workflows**, **9 daily Apache Parquet datasets**, our **Shopify App (`Ultrathink GEO & Recall Shield`)**, and **Chrome Web Store Extension (`GEO & llms.txt SEO Auditor`)**.
+
+## 2026 Original Benchmark Discovery: Shopify DTC (100/100) vs Amazon (5/100)
+
+- **Live Top-30 Global Leaderboard:** https://eurocompliancestudio.com/ucp-leaderboard — Live audit showing **100% of audited Shopify Plus DTC brands (`Allbirds`, `Brooklinen`, `ColourPop`, `Glossier`, `Gymshark`) already serve valid `2026-08-25` `/.well-known/ucp` manifests (100/100)**, while `Amazon` (`5/100`, blocks 5 AI bots), `eBay` (`5/100`, blocks 4 AI bots), `Walmart` (`35/100`), `Nike` (`35/100`), `IKEA` (`35/100`), `Zalando` (`60/100`), and `Decathlon` (`35/100`) have **zero UCP support**.
+- **Head-to-Head Brand Battle Cards (Dynamic 1200×630 OG Cards):** [Allbirds vs Amazon](https://eurocompliancestudio.com/compare/allbirds-vs-amazon) · [Gymshark vs Nike](https://eurocompliancestudio.com/compare/gymshark-vs-nike) · [Brooklinen vs IKEA](https://eurocompliancestudio.com/compare/brooklinen-vs-ikea) · [Compare Any 2 Stores](https://eurocompliancestudio.com/compare) · [Live `/audit/<domain>` Scorecard](https://eurocompliancestudio.com/audit/allbirds.com)
+- **Free CI/CD GitHub Action:** `uses: ijgc1020/ultrathink-api-gateway@main` (gates PRs on UCP, A2A & `/llms.txt` readiness)
+- **1-Line Blog/Agency Embed Widget:** `<script src="https://eurocompliancestudio.com/widget.js" data-theme="dark" async></script>`
 
 ## Live Production Endpoints (Custom Branded Global Edge)
 
@@ -17,10 +24,10 @@
   - Español (EUDR TRACES-NT / Factura EN 16931): https://eurocompliancestudio.com/es · https://eurocompliancestudio.com/eudr-geojson-validador
 - **Shopify Partner App (`Ultrathink GEO & Recall Shield`):** https://app.eurocompliancestudio.com/app
 - **Chrome Extension (`GEO & llms.txt SEO Auditor`):** Item ID `highmebdpljbnljeiajnncbifedijcaj` (Pending Chrome Web Store review)
-- **Live OpenAPI 3.1 Spec (23 Endpoints):** https://api.eurocompliancestudio.com/openapi.json
-- **Remote MCP Server (`23` Google Connected Apps Ready JSON-RPC 2.0 Tools):** `POST https://api.eurocompliancestudio.com/mcp`
-- **Machine-Readable Discovery:** [`.well-known/ucp`](https://eurocompliancestudio.com/.well-known/ucp) · [`.well-known/mcp.json`](https://eurocompliancestudio.com/.well-known/mcp.json) · [`/llms.txt`](https://eurocompliancestudio.com/llms.txt) · [`/llms-full.txt`](https://eurocompliancestudio.com/llms-full.txt)
-- **RapidAPI Hub Listing (21 Endpoints):** https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrathink-edge-data-seo-geo-api
+- **Live OpenAPI 3.1 Spec (25 Endpoints):** https://api.eurocompliancestudio.com/openapi.json
+- **Remote MCP Server (`24` Google Connected Apps Ready JSON-RPC 2.0 Tools):** `POST https://api.eurocompliancestudio.com/mcp`
+- **Full 5-Protocol Agentic Discovery:** [`.well-known/ucp`](https://eurocompliancestudio.com/.well-known/ucp) · [`.well-known/agent-card.json` (A2A)](https://eurocompliancestudio.com/.well-known/agent-card.json) · [`.well-known/mcp.json`](https://eurocompliancestudio.com/.well-known/mcp.json) · [`/llms.txt`](https://eurocompliancestudio.com/llms.txt) · [`/llms-full.txt`](https://eurocompliancestudio.com/llms-full.txt) · `Accept: text/markdown`
+- **RapidAPI Hub Listing:** https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrathink-edge-data-seo-geo-api
 - **Pro License Key Checkout (Polar.sh, $9/mo):** https://buy.polar.sh/polar_cl_ytJMazKsPNhlQhYWz2clvM6f2QXoHEME4RItd1BKRAN
 
 ---
