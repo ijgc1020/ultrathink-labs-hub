@@ -1,19 +1,27 @@
-# Ultrathink Labs — Global Cross-Nation & Pure-HTTP Data API Empire
+# Ultrathink Labs — EuroCompliance Studio, Google UCP Validator & Global Edge MCP
 
-**27 ultra-lean (`128 MB` RAM, zero headless-browser/proxy overhead) structured JSON APIs**, **21 Cloudflare Edge REST endpoints**, **22 Remote MCP tools**, **13 n8n AI-ready workflows**, **9 daily Apache Parquet datasets**, and the 4-language **EuroCompliance Studio** (`EN` / `DE` / `FR` / `ES`) — built for **Claude MCP, Cursor, Windsurf, n8n, Make, Clay, Quant pipelines, and EU/Global Compliance teams**.
+[![Google UCP Ready](https://eurocompliancestudio.com/badge/ucp?domain=eurocompliancestudio.com&score=100)](https://eurocompliancestudio.com/ucp-validator)
+[![AI-Search GEO](https://eurocompliancestudio.com/badge/geo?domain=eurocompliancestudio.com&score=100)](https://eurocompliancestudio.com/llms-txt-generator)
+[![EU Compliance](https://eurocompliancestudio.com/badge/compliance?domain=eurocompliancestudio.com&score=100)](https://eurocompliancestudio.com/bfsg-accessibility-check)
 
-## Live Production Endpoints (Zero Cold-Start Global Edge)
+**27 ultra-lean (`128 MB` RAM) structured JSON APIs**, **24 free EN/DE/FR/ES compliance & AI-commerce tools**, **23 Cloudflare Edge REST endpoints**, **23 Google Connected Apps ready Remote MCP tools**, **13 n8n AI-ready workflows**, **9 daily Apache Parquet datasets**, our **Shopify App (`Ultrathink GEO & Recall Shield`)**, and **Chrome Web Store Extension (`GEO & llms.txt SEO Auditor`)**.
 
-- **EuroCompliance Studio (4-Language Free + Pro Web App):**
-  - English: `https://ultrathink-api-gateway.ijgc1020pr.workers.dev/en`
-  - Deutsch (XRechnung 3.0.2 / BFSG / EUDR): `https://ultrathink-api-gateway.ijgc1020pr.workers.dev/de`
-  - Français (Factur-X / EUDR / RGPD): `https://ultrathink-api-gateway.ijgc1020pr.workers.dev/fr`
-  - Español (EUDR TRACES-NT / BOE / UE): `https://ultrathink-api-gateway.ijgc1020pr.workers.dev/es`
-- **Live OpenAPI 3.1 Spec (21 Endpoints):** `https://ultrathink-api-gateway.ijgc1020pr.workers.dev/openapi.json`
-- **Remote MCP Server (`22` JSON-RPC 2.0 Tools):** `https://ultrathink-api-gateway.ijgc1020pr.workers.dev/mcp`
-- **RapidAPI Hub Listing:** `https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrathink-edge-data-seo-geo-api`
-- **Pro License Key Checkout (Polar.sh, $9/mo):** `https://buy.polar.sh/polar_cl_ytJMazKsPNhlQhYWz2clvM6f2QXoHEME4RItd1BKRAN`
-- **AI Discovery Manifest:** `https://ultrathink-api-gateway.ijgc1020pr.workers.dev/llms.txt`
+## Live Production Endpoints (Custom Branded Global Edge)
+
+- **EuroCompliance Studio (24 Free Interactive Tools · EN / DE / FR / ES):**
+  - Home & English: https://eurocompliancestudio.com
+  - Google UCP (`/.well-known/ucp`) Validator & Generator: https://eurocompliancestudio.com/ucp-validator
+  - Free `/llms.txt` & AI Bot Checker: https://eurocompliancestudio.com/llms-txt-generator
+  - Deutsch (XRechnung 3.0.2 / ZUGFeRD / DATEV / BFSG): https://eurocompliancestudio.com/de · https://eurocompliancestudio.com/xrechnung-viewer
+  - Français (Factur-X / RDUE / RappelConso / RGPD): https://eurocompliancestudio.com/fr · https://eurocompliancestudio.com/factur-x-validateur
+  - Español (EUDR TRACES-NT / Factura EN 16931): https://eurocompliancestudio.com/es · https://eurocompliancestudio.com/eudr-geojson-validador
+- **Shopify Partner App (`Ultrathink GEO & Recall Shield`):** https://app.eurocompliancestudio.com/app
+- **Chrome Extension (`GEO & llms.txt SEO Auditor`):** Item ID `highmebdpljbnljeiajnncbifedijcaj` (Pending Chrome Web Store review)
+- **Live OpenAPI 3.1 Spec (23 Endpoints):** https://api.eurocompliancestudio.com/openapi.json
+- **Remote MCP Server (`23` Google Connected Apps Ready JSON-RPC 2.0 Tools):** `POST https://api.eurocompliancestudio.com/mcp`
+- **Machine-Readable Discovery:** [`.well-known/ucp`](https://eurocompliancestudio.com/.well-known/ucp) · [`.well-known/mcp.json`](https://eurocompliancestudio.com/.well-known/mcp.json) · [`/llms.txt`](https://eurocompliancestudio.com/llms.txt) · [`/llms-full.txt`](https://eurocompliancestudio.com/llms-full.txt)
+- **RapidAPI Hub Listing (21 Endpoints):** https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrathink-edge-data-seo-geo-api
+- **Pro License Key Checkout (Polar.sh, $9/mo):** https://buy.polar.sh/polar_cl_ytJMazKsPNhlQhYWz2clvM6f2QXoHEME4RItd1BKRAN
 
 ---
 
@@ -61,7 +69,7 @@ Automated daily refresh via `.github/workflows/daily-hf-parquet-sync.yml` across
 {
   "mcpServers": {
     "ultrathink-edge": {
-      "url": "https://ultrathink-api-gateway.ijgc1020pr.workers.dev/mcp"
+      "url": "https://api.eurocompliancestudio.com/mcp"
     },
     "apify": {
       "url": "https://mcp.apify.com"
