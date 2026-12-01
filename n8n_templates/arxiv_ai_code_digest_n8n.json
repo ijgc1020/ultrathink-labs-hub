@@ -1,0 +1,57 @@
+{
+  "name": "Daily ArXiv AI Papers with GitHub & HuggingFace Code Links Digest (Powered by Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Daily ArXiv AI Papers + Public Code Digest\n**Setup (2 mins):**\n1. Add `APIFY_TOKEN` and `WEBHOOK_ALERT_URL` to n8n environment variables.\n2. Customize `searchQuery` (e.g. `cat:cs.AI`, `cat:cs.LG AND all:agent`, `cat:q-fin.TR`).\n3. Powered by `ultrathink-labs/arxiv-ai-papers-digest` — automatically extracts direct GitHub & HuggingFace repository links from paper abstracts.",
+        "height": 200,
+        "width": 440
+      },
+      "id": "note-arxiv",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 40]
+    },
+    {
+      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 24 }] } },
+      "id": "cron-arxiv",
+      "name": "Every 24 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~arxiv-ai-papers-digest/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"searchQuery\": \"cat:cs.AI\", \"maxResults\": 25, \"onlyWithCodeLinks\": true}"
+      },
+      "id": "apify-arxiv",
+      "name": "Fetch ArXiv AI Papers with Code",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\": \"New ArXiv Paper w/ Code: \" + $json.title + \" (\" + $json.published_utc + \") | PDF: \" + $json.pdf_url + \" | Repos: \" + JSON.stringify($json.code_urls || [])}"
+      },
+      "id": "alert-arxiv",
+      "name": "Post Research Digest to Slack/Discord",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [740, 320]
+    }
+  ],
+  "connections": {
+    "Every 24 Hours": { "main": [[{ "node": "Fetch ArXiv AI Papers with Code", "type": "main", "index": 0 }]] },
+    "Fetch ArXiv AI Papers with Code": { "main": [[{ "node": "Post Research Digest to Slack/Discord", "type": "main", "index": 0 }]] }
+  }
+}

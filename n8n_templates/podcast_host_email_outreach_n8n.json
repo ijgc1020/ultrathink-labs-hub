@@ -1,0 +1,75 @@
+{
+  "name": "Podcast Guest Booking & Host Email Lead Harvester (Powered by Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Podcast Host Email & Sponsorship Lead Pipeline\n**Setup (2 mins):**\n1. Add `APIFY_TOKEN` and your CRM/Webhook URL (`WEBHOOK_ALERT_URL`).\n2. Change `keywords` to your target PR/sponsorship niche (e.g. `B2B SaaS`, `AI founders`, `Fintech`).\n3. Powered by `ultrathink-labs/podcast-leads-transcript-finder` (extracts official `<itunes:email>` owner addresses directly from Apple Podcasts RSS feeds).",
+        "height": 210,
+        "width": 440
+      },
+      "id": "note-pod",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 40]
+    },
+    {
+      "parameters": {},
+      "id": "manual-pod",
+      "name": "Run On Demand / Webhook",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [200, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~podcast-leads-transcript-finder/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"keywords\": [\"SaaS founders\", \"AI agents\"], \"maxPodcastsPerKeyword\": 15, \"maxRecentEpisodes\": 2, \"country\": \"US\"}"
+      },
+      "id": "apify-pod",
+      "name": "Harvest Podcast Host Emails",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ Boolean($json.host_email && $json.host_email.includes('@')) }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "filter-email",
+      "name": "Keep Verified Host Emails Only",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [720, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"podcast_name\": $json.podcast_name, \"host_name\": $json.host_name, \"host_email\": $json.host_email, \"rss_url\": $json.feed_url, \"website\": $json.website_url}"
+      },
+      "id": "crm-pod",
+      "name": "Push Lead to Outreach CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [980, 300]
+    }
+  ],
+  "connections": {
+    "Run On Demand / Webhook": { "main": [[{ "node": "Harvest Podcast Host Emails", "type": "main", "index": 0 }]] },
+    "Harvest Podcast Host Emails": { "main": [[{ "node": "Keep Verified Host Emails Only", "type": "main", "index": 0 }]] },
+    "Keep Verified Host Emails Only": { "main": [[{ "node": "Push Lead to Outreach CRM", "type": "main", "index": 0 }]] }
+  }
+}

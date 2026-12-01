@@ -1,0 +1,93 @@
+{
+  "name": "Kalshi LIP Zero-Fee Incentives & Morpho DeFi Liquidation Quant Radar (Powered by Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Dual Quant Signal Radar: Kalshi LIP + Morpho Liquidations\n**Setup (2 mins):**\n1. Set `APIFY_TOKEN` and `WEBHOOK_ALERT_URL` (Telegram/Discord/Slack quant desk alert).\n2. Scans Kalshi 0% maker-fee Liquidity Incentive Program pools AND multi-chain Morpho Blue near-liquidation vaults (`HF <= 1.08`) in parallel.\n3. Powered by `ultrathink-labs/kalshi-lip-intelligence` & `ultrathink-labs/defi-liquidation-radar`.",
+        "height": 220,
+        "width": 460
+      },
+      "id": "note-quant",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 40]
+    },
+    {
+      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 2 }] } },
+      "id": "cron-quant",
+      "name": "Every 2 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 380]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~kalshi-lip-intelligence/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"budgetPerMarketUsd\": 200, \"minDailyPoolUsd\": 20, \"maxMarketsToScan\": 60, \"onlyZeroMakerFee\": true}"
+      },
+      "id": "apify-kalshi",
+      "name": "Scan Kalshi 0% Fee LIP Pools",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 280]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~defi-liquidation-radar/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"chainIds\": [8453, 42161, 143, 999], \"maxHealthFactor\": 1.08, \"minBorrowUsd\": 10000}"
+      },
+      "id": "apify-morpho",
+      "name": "Scan Morpho Near-Liquidation Vaults",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 480]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"source\": \"kalshi_lip\", \"payload\": $json}"
+      },
+      "id": "alert-kalshi",
+      "name": "Alert Kalshi LIP Opportunities",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [780, 280]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"source\": \"morpho_liquidation_radar\", \"payload\": $json}"
+      },
+      "id": "alert-morpho",
+      "name": "Alert Morpho Liquidation Targets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [780, 480]
+    }
+  ],
+  "connections": {
+    "Every 2 Hours": {
+      "main": [
+        [
+          { "node": "Scan Kalshi 0% Fee LIP Pools", "type": "main", "index": 0 },
+          { "node": "Scan Morpho Near-Liquidation Vaults", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Scan Kalshi 0% Fee LIP Pools": { "main": [[{ "node": "Alert Kalshi LIP Opportunities", "type": "main", "index": 0 }]] },
+    "Scan Morpho Near-Liquidation Vaults": { "main": [[{ "node": "Alert Morpho Liquidation Targets", "type": "main", "index": 0 }]] }
+  }
+}

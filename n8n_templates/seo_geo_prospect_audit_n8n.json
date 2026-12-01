@@ -1,0 +1,45 @@
+{
+  "name": "Automated Prospect SEO + AI-Search (llms.txt) + Contact Enrichment Pipeline (Powered by Apify)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "Manual / Webhook Prospect List",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [200, 280]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~technical-seo-audit-pro/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"urls\": [\"https://example-prospect.com\"], \"checkRobotsAndLlmsTxt\": true}"
+      },
+      "id": "apify-seo",
+      "name": "Run Technical SEO & GEO Audit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 280]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~website-contact-email-tech-extractor/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"domains\": [\"{{$json.url}}\"], \"maxPagesPerDomain\": 4}"
+      },
+      "id": "apify-contact",
+      "name": "Enrich Prospect Emails & Tech Stack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 280]
+    }
+  ],
+  "connections": {
+    "Manual / Webhook Prospect List": { "main": [[{ "node": "Run Technical SEO & GEO Audit", "type": "main", "index": 0 }]] },
+    "Run Technical SEO & GEO Audit": { "main": [[{ "node": "Enrich Prospect Emails & Tech Stack", "type": "main", "index": 0 }]] }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "name": "Shopify Competitor Product Pricing & Installed App-Stack Tracker (Powered by Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Shopify Competitor Pricing & App-Stack Monitor\n**Setup (2 mins):**\n1. Set `APIFY_TOKEN` and `WEBHOOK_ALERT_URL`.\n2. List competitor Shopify store domains in `storeUrls`.\n3. Extracts SKUs, discount ratios, stock status, AND detects installed apps (Klaviyo, Recharge, Yotpo, Gorgias, Judge.me) via `ultrathink-labs/shopify-store-catalog-intel`.",
+        "height": 210,
+        "width": 440
+      },
+      "id": "note-shopify",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 40]
+    },
+    {
+      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 24 }] } },
+      "id": "cron-shopify",
+      "name": "Daily Catalog Snapshot",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~shopify-store-catalog-intel/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"storeUrls\": [\"colourpop.com\"], \"maxProductsPerStore\": 50, \"includeStoreAppStack\": true}"
+      },
+      "id": "apify-shopify",
+      "name": "Extract Competitor SKUs & Apps",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"store\": $json.store_domain, \"title\": $json.title, \"price_min_usd\": $json.price_min_usd, \"price_max_usd\": $json.price_max_usd, \"discount_pct\": $json.discount_pct, \"in_stock\": $json.in_stock, \"apps\": $json.store_apps || []}"
+      },
+      "id": "alert-shopify",
+      "name": "Sync Snapshot to Sheet/Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [740, 320]
+    }
+  ],
+  "connections": {
+    "Daily Catalog Snapshot": { "main": [[{ "node": "Extract Competitor SKUs & Apps", "type": "main", "index": 0 }]] },
+    "Extract Competitor SKUs & Apps": { "main": [[{ "node": "Sync Snapshot to Sheet/Webhook", "type": "main", "index": 0 }]] }
+  }
+}

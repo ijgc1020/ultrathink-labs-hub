@@ -1,0 +1,75 @@
+{
+  "name": "Weekly llms.txt & AI-Search (GEO) Readiness Monitor for Client Sites (Powered by Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Weekly llms.txt & AI-Search (GEO) Monitor\n**Setup (2 mins):**\n1. Set environment variable `APIFY_TOKEN` (from Apify Console -> Settings -> Integrations) and `WEBHOOK_ALERT_URL` (Slack/Discord/Teams webhook).\n2. Edit the `urls` list in **Run llms.txt & GEO Audit** with your domains or agency client sites.\n3. Powered by `ultrathink-labs/technical-seo-audit-pro` (128 MB pure-HTTP, checks `/llms.txt`, `GPTBot`/`ClaudeBot` robots.txt rules, and JSON-LD entities).",
+        "height": 220,
+        "width": 440
+      },
+      "id": "note-geo",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 40]
+    },
+    {
+      "parameters": { "rule": { "interval": [{ "field": "weeks", "weeksInterval": 1 }] } },
+      "id": "cron-geo",
+      "name": "Weekly Monday Audit",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~technical-seo-audit-pro/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"urls\": [\"https://apify.com\", \"https://stripe.com\"], \"checkRobotsAndLlmsTxt\": true, \"timeoutSeconds\": 12}"
+      },
+      "id": "apify-geo",
+      "name": "Run llms.txt & GEO Audit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.has_llms_txt !== true || $json.ai_geo_score < 85 }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "filter-geo",
+      "name": "Flag Missing llms.txt or Low GEO",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [720, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\": \"GEO / llms.txt Alert for \" + $json.url + \" | SEO: \" + $json.seo_score + \"/100 | GEO: \" + $json.ai_geo_score + \"/100 | has_llms_txt: \" + $json.has_llms_txt + \" | Blocked AI Bots: \" + JSON.stringify($json.blocked_ai_bots || [])}"
+      },
+      "id": "alert-geo",
+      "name": "Alert Agency Slack / CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [980, 300]
+    }
+  ],
+  "connections": {
+    "Weekly Monday Audit": { "main": [[{ "node": "Run llms.txt & GEO Audit", "type": "main", "index": 0 }]] },
+    "Run llms.txt & GEO Audit": { "main": [[{ "node": "Flag Missing llms.txt or Low GEO", "type": "main", "index": 0 }]] },
+    "Flag Missing llms.txt or Low GEO": { "main": [[{ "node": "Alert Agency Slack / CRM", "type": "main", "index": 0 }]] }
+  }
+}

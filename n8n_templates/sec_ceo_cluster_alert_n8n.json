@@ -1,0 +1,80 @@
+{
+  "name": "Daily SEC Form 4 CEO Open-Market Cluster Buy Alert (Powered by Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~sec-edgar-insider-clusters/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"maxFilingsToInspect\": 60, \"minPurchaseUsd\": 25000}",
+        "options": {}
+      },
+      "id": "apify-sec-actor",
+      "name": "Fetch SEC Form 4 Open-Market Buys",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.is_c_suite === true && $json.total_usd >= 50000 }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "filter-c-suite",
+      "name": "Filter High-Conviction C-Suite Buys",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\": \"SEC Form 4 Cash Buy: \" + $json.ticker + \" (\" + $json.issuer_name + \") — \" + $json.insider_name + \" (\" + $json.insider_role + \") bought $\" + $json.total_usd + \" at $\" + $json.price_per_share_usd + \" | Cluster Insiders: \" + $json.cluster_distinct_insiders + \" | \" + $json.filing_url}",
+        "options": {}
+      },
+      "id": "send-alert",
+      "name": "Post Webhook Alert (Slack/Discord/Telegram)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 260]
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": {
+      "main": [[{"node": "Fetch SEC Form 4 Open-Market Buys", "type": "main", "index": 0}]]
+    },
+    "Fetch SEC Form 4 Open-Market Buys": {
+      "main": [[{"node": "Filter High-Conviction C-Suite Buys", "type": "main", "index": 0}]]
+    },
+    "Filter High-Conviction C-Suite Buys": {
+      "main": [[{"node": "Post Webhook Alert (Slack/Discord/Telegram)", "type": "main", "index": 0}]]
+    }
+  }
+}

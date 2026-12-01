@@ -1,0 +1,45 @@
+name: Daily Hugging Face Parquet Sample Feed Sync
+
+on:
+  schedule:
+    - cron: '0 13 * * *'
+  workflow_dispatch:
+
+jobs:
+  sync-parquet-feeds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Parquet & HF CLI dependencies
+        run: pip install --no-cache-dir pandas pyarrow huggingface_hub
+      - name: Build live Parquet sample datasets
+        run: python multi_marketplace/hf_daas_pipeline/build_daily_feeds.py
+      - name: Upload 5 datasets to Hugging Face Hub
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_NAMESPACE: ${{ vars.HF_NAMESPACE || 'ultrathink-labs' }}
+        run: |
+          python - << 'PY'
+          import json, os
+          from pathlib import Path
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          ns = os.environ["HF_NAMESPACE"]
+          root = Path("multi_marketplace/hf_daas_pipeline/datasets")
+          manifest = json.loads((root / "manifest.json").read_text())
+          for feed in manifest["feeds"]:
+              if feed["status"] != "PASS":
+                  continue
+              repo_id = f"{ns}/{feed['dataset_slug']}"
+              api.create_repo(repo_id=repo_id, repo_type="dataset", exist_ok=True)
+              api.upload_folder(
+                  folder_path=str(root / feed["dataset_slug"]),
+                  repo_id=repo_id,
+                  repo_type="dataset",
+                  commit_message=f"Daily Parquet sample refresh ({manifest['built_utc']})",
+              )
+              print("UPLOADED:", repo_id)
+          PY

@@ -1,0 +1,341 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Ultrathink Labs High-Speed Pure-HTTP Data & AI Intelligence API",
+    "version": "1.0.0",
+    "description": "Sub-second pure-HTTP APIs for Direct ATS Jobs (Greenhouse/Lever/Ashby), B2B Domain Email & Tech-Stack Enrichment, Technical SEO + llms.txt GEO Auditing, Google News, Live 2026 Apple App Store Reviews, Podcast Host Emails, Shopify Catalogs, Substack, SEC Form 4 Cash Buys & Biotech Phase-3 Catalysts."
+  },
+  "servers": [
+    {
+      "url": "https://api.ultrathink-labs.example",
+      "description": "Replace with your Render / Fly.io / Cloudflare URL"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key"
+      },
+      "RapidAPIKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-RapidAPI-Key"
+      }
+    }
+  },
+  "paths": {
+    "/v1/ats-jobs": {
+      "get": {
+        "operationId": "getAtsJobs",
+        "summary": "Direct ATS Jobs (Greenhouse, Lever & Ashby)",
+        "parameters": [
+          {
+            "name": "companies",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "greenhouse:stripe,ashby:linear"
+            }
+          },
+          {
+            "name": "keywords",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "remote_only",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Normalized ATS jobs JSON"
+          }
+        }
+      }
+    },
+    "/v1/enrich-domain": {
+      "get": {
+        "operationId": "enrichDomain",
+        "summary": "B2B Domain Emails, Phones, Socials & 35+ Tech Stack",
+        "parameters": [
+          {
+            "name": "domains",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "stripe.com,apify.com"
+            }
+          },
+          {
+            "name": "max_pages",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 3
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Enriched domains JSON"
+          }
+        }
+      }
+    },
+    "/v1/google-news": {
+      "get": {
+        "operationId": "getGoogleNews",
+        "summary": "Google News Real-Time Articles & Sentiment",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "NVIDIA"
+            }
+          },
+          {
+            "name": "when",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "7d"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "US"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 15
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deduplicated articles JSON"
+          }
+        }
+      }
+    },
+    "/v1/appstore-reviews": {
+      "get": {
+        "operationId": "getAppStoreReviews",
+        "summary": "Live 2026 Apple App Store Reviews & Bug Signals",
+        "parameters": [
+          {
+            "name": "app_ids",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "1232780281"
+            }
+          },
+          {
+            "name": "countries",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "us"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reviews with bug/paywall signal tags"
+          }
+        }
+      }
+    },
+    "/v1/seo-geo-audit": {
+      "get": {
+        "operationId": "auditSeoGeo",
+        "summary": "Technical SEO & AI-Search (llms.txt / GEO) 0-100 Auditor",
+        "parameters": [
+          {
+            "name": "urls",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "https://apify.com,https://stripe.com"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "0-100 SEO & GEO audit reports"
+          }
+        }
+      }
+    },
+    "/v1/podcast-leads": {
+      "get": {
+        "operationId": "getPodcastLeads",
+        "summary": "Apple Podcasts Host Booking Emails & RSS Transcripts",
+        "parameters": [
+          {
+            "name": "keywords",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "SaaS founders"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 8
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Podcast host leads JSON"
+          }
+        }
+      }
+    },
+    "/v1/shopify-catalog": {
+      "get": {
+        "operationId": "getShopifyCatalog",
+        "summary": "Shopify Store Product Catalog, Pricing & App Stack",
+        "parameters": [
+          {
+            "name": "stores",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "colourpop.com"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Products & installed apps JSON"
+          }
+        }
+      }
+    },
+    "/v1/substack-posts": {
+      "get": {
+        "operationId": "getSubstackPosts",
+        "summary": "Substack Newsletter Archives & Engagement Velocity",
+        "parameters": [
+          {
+            "name": "publications",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "https://www.lennysnewsletter.com"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Substack posts JSON"
+          }
+        }
+      }
+    },
+    "/v1/sec-form4-buys": {
+      "get": {
+        "operationId": "getSecForm4Buys",
+        "summary": "SEC EDGAR Form 4 Code-P Executive Open-Market Cash Buys",
+        "parameters": [
+          {
+            "name": "filings",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 25
+            }
+          },
+          {
+            "name": "min_usd",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "default": 10000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Code P executive cash buys JSON"
+          }
+        }
+      }
+    },
+    "/v1/biotech-catalysts": {
+      "get": {
+        "operationId": "getBiotechCatalysts",
+        "summary": "Biotech Phase-3 Clinical Trial Completion Catalysts",
+        "parameters": [
+          {
+            "name": "condition",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 15
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Phase-3 catalysts JSON"
+          }
+        }
+      }
+    }
+  }
+}

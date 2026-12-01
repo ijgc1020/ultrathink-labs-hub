@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+multi_marketplace/hf_daas_pipeline/datasets/
+.env

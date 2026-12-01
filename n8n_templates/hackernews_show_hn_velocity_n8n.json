@@ -1,0 +1,57 @@
+{
+  "name": "Hacker News Show HN High-Velocity AI Startup Launch Tracker (Powered by Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Hacker News Show HN Velocity Tracker\n**Setup (2 mins):**\n1. Set `APIFY_TOKEN` and `WEBHOOK_ALERT_URL`.\n2. Tune `query`, `tagFilter` (`show_hn`, `story`, `ask_hn`, `front_page`), and `minPoints`.\n3. Powered by `ultrathink-labs/hackernews-ai-trends-intel` (sub-second Algolia HN API engine).",
+        "height": 190,
+        "width": 440
+      },
+      "id": "note-hn",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 40]
+    },
+    {
+      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 6 }] } },
+      "id": "cron-hn",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~hackernews-ai-trends-intel/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"query\": \"AI\", \"tagFilter\": \"show_hn\", \"minPoints\": 15, \"maxItems\": 30}"
+      },
+      "id": "apify-hn",
+      "name": "Fetch Trending Show HN Launches",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\": \"Show HN Velocity: \" + $json.title + \" (\" + $json.points + \" pts, \" + $json.comments + \" comments, \" + $json.points_per_hour + \" pts/hr) | URL: \" + ($json.story_url || $json.hn_discussion_url)}"
+      },
+      "id": "alert-hn",
+      "name": "Send Startup Deal-Flow Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [740, 320]
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": { "main": [[{ "node": "Fetch Trending Show HN Launches", "type": "main", "index": 0 }]] },
+    "Fetch Trending Show HN Launches": { "main": [[{ "node": "Send Startup Deal-Flow Alert", "type": "main", "index": 0 }]] }
+  }
+}

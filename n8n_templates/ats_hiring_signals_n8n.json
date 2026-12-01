@@ -1,0 +1,45 @@
+{
+  "name": "Daily High-Growth Tech Hiring Signal Alert — Greenhouse/Lever/Ashby (Powered by Apify)",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 12 }] } },
+      "id": "cron-ats",
+      "name": "Every 12 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 280]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~ats-direct-jobs-api/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"companies\": [\"greenhouse:stripe\", \"greenhouse:anthropic\", \"ashby:openai\", \"ashby:linear\"], \"titleKeywords\": [\"AI\", \"Engineer\", \"Account Executive\"], \"maxJobsPerCompany\": 30}"
+      },
+      "id": "apify-ats",
+      "name": "Fetch Direct ATS Open Jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 280]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\": \"New Direct ATS Role: \" + $json.company_slug.toUpperCase() + \" (\" + $json.ats_provider + \") — \" + $json.title + \" [\" + $json.location + \"] | Apply: \" + $json.apply_url}"
+      },
+      "id": "notify-ats",
+      "name": "Send Hiring Signal to Slack/CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [760, 280]
+    }
+  ],
+  "connections": {
+    "Every 12 Hours": { "main": [[{ "node": "Fetch Direct ATS Open Jobs", "type": "main", "index": 0 }]] },
+    "Fetch Direct ATS Open Jobs": { "main": [[{ "node": "Send Hiring Signal to Slack/CRM", "type": "main", "index": 0 }]] }
+  }
+}

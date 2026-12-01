@@ -1,0 +1,351 @@
+{
+  "info": {
+    "name": "Ultrathink Labs \u2014 10 Pure-HTTP Data & AI Intelligence APIs",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Sub-second pure-HTTP APIs for Direct ATS Jobs (Greenhouse/Lever/Ashby), B2B Domain Email & Tech-Stack Enrichment, Technical SEO + llms.txt GEO Auditing, Google News, Live 2026 Apple App Store Reviews, Podcast Host Emails, Shopify Catalogs, Substack, SEC Form 4 Cash Buys & Biotech Phase-3 Catalysts."
+  },
+  "variable": [
+    {
+      "key": "BASE_URL",
+      "value": "https://api.ultrathink-labs.example"
+    },
+    {
+      "key": "ULTRATHINK_API_KEY",
+      "value": "your_polar_or_rapidapi_key"
+    }
+  ],
+  "item": [
+    {
+      "name": "Direct ATS Jobs (Greenhouse, Lever & Ashby)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/ats-jobs",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "ats-jobs"
+          ],
+          "query": [
+            {
+              "key": "companies",
+              "value": "greenhouse:stripe,ashby:linear"
+            },
+            {
+              "key": "keywords",
+              "value": ""
+            },
+            {
+              "key": "remote_only",
+              "value": ""
+            },
+            {
+              "key": "limit",
+              "value": "20"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "B2B Domain Emails, Phones, Socials & 35+ Tech Stack",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/enrich-domain",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "enrich-domain"
+          ],
+          "query": [
+            {
+              "key": "domains",
+              "value": "stripe.com,apify.com"
+            },
+            {
+              "key": "max_pages",
+              "value": "3"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Google News Real-Time Articles & Sentiment",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/google-news",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "google-news"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "NVIDIA"
+            },
+            {
+              "key": "when",
+              "value": "7d"
+            },
+            {
+              "key": "country",
+              "value": "US"
+            },
+            {
+              "key": "limit",
+              "value": "15"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Live 2026 Apple App Store Reviews & Bug Signals",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/appstore-reviews",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "appstore-reviews"
+          ],
+          "query": [
+            {
+              "key": "app_ids",
+              "value": "1232780281"
+            },
+            {
+              "key": "countries",
+              "value": "us"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Technical SEO & AI-Search (llms.txt / GEO) 0-100 Auditor",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/seo-geo-audit",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "seo-geo-audit"
+          ],
+          "query": [
+            {
+              "key": "urls",
+              "value": "https://apify.com,https://stripe.com"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Apple Podcasts Host Booking Emails & RSS Transcripts",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/podcast-leads",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "podcast-leads"
+          ],
+          "query": [
+            {
+              "key": "keywords",
+              "value": "SaaS founders"
+            },
+            {
+              "key": "limit",
+              "value": "8"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Shopify Store Product Catalog, Pricing & App Stack",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/shopify-catalog",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "shopify-catalog"
+          ],
+          "query": [
+            {
+              "key": "stores",
+              "value": "colourpop.com"
+            },
+            {
+              "key": "limit",
+              "value": "20"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Substack Newsletter Archives & Engagement Velocity",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/substack-posts",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "substack-posts"
+          ],
+          "query": [
+            {
+              "key": "publications",
+              "value": "https://www.lennysnewsletter.com"
+            },
+            {
+              "key": "limit",
+              "value": "10"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "SEC EDGAR Form 4 Code-P Executive Open-Market Cash Buys",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/sec-form4-buys",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "sec-form4-buys"
+          ],
+          "query": [
+            {
+              "key": "filings",
+              "value": "25"
+            },
+            {
+              "key": "min_usd",
+              "value": "10000"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Biotech Phase-3 Clinical Trial Completion Catalysts",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/biotech-catalysts",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "biotech-catalysts"
+          ],
+          "query": [
+            {
+              "key": "condition",
+              "value": ""
+            },
+            {
+              "key": "limit",
+              "value": "15"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

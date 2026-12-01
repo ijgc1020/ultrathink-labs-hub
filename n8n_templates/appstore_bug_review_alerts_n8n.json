@@ -1,0 +1,75 @@
+{
+  "name": "Apple App Store 1-Star Bug & Paywall Review Alert Monitor (Powered by Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Live 2026 Apple App Store Bug & Churn Review Alerts\n**Setup (2 mins):**\n1. Set `APIFY_TOKEN` and `WEBHOOK_ALERT_URL`.\n2. Replace `appIds` with your iOS App Store numeric IDs or competitor IDs.\n3. Powered by `ultrathink-labs/appstore-reviews-intelligence` (parses live 2026 `apps.apple.com` serialized data after Apple deprecated legacy iTunes RSS).",
+        "height": 210,
+        "width": 440
+      },
+      "id": "note-appstore",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 40]
+    },
+    {
+      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 12 }] } },
+      "id": "cron-appstore",
+      "name": "Every 12 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~appstore-reviews-intelligence/run-sync-get-dataset-items?token={{$env.APIFY_TOKEN}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"appIds\": [\"1232780281\"], \"countries\": [\"us\"], \"maxPagesPerApp\": 2, \"sortBy\": \"mostRecent\"}"
+      },
+      "id": "apify-appstore",
+      "name": "Extract Live App Store Reviews",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ Number($json.rating) <= 2 }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "filter-lowstar",
+      "name": "Filter 1-2 Star Bug/Churn Reviews",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [720, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WEBHOOK_ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\": \"App Store \" + $json.rating + \"-Star Alert (\" + $json.app_name + \"): \" + $json.title + \" [\" + JSON.stringify($json.signal_tags || []) + \"] — \" + ($json.content || '').slice(0, 220)}"
+      },
+      "id": "alert-appstore",
+      "name": "Notify Product Engineering Channel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [980, 300]
+    }
+  ],
+  "connections": {
+    "Every 12 Hours": { "main": [[{ "node": "Extract Live App Store Reviews", "type": "main", "index": 0 }]] },
+    "Extract Live App Store Reviews": { "main": [[{ "node": "Filter 1-2 Star Bug/Churn Reviews", "type": "main", "index": 0 }]] },
+    "Filter 1-2 Star Bug/Churn Reviews": { "main": [[{ "node": "Notify Product Engineering Channel", "type": "main", "index": 0 }]] }
+  }
+}
