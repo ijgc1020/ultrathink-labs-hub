@@ -15,9 +15,9 @@ jobs:
           python-version: '3.12'
       - name: Install Parquet & HF CLI dependencies
         run: pip install --no-cache-dir pandas pyarrow huggingface_hub
-      - name: Build 9 live Parquet sample datasets
+      - name: Build 10 live Parquet sample & benchmark datasets
         run: python multi_marketplace/hf_daas_pipeline/build_daily_feeds.py --allow-partial
-      - name: Upload 9 datasets to Hugging Face Hub
+      - name: Upload 10 datasets to Hugging Face Hub
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_NAMESPACE: ${{ vars.HF_NAMESPACE || 'ijgc1020' }}
