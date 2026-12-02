@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Build live Hugging Face Hub-ready Parquet + JSONL sample datasets & Dataset Cards.
 
-Monetization Architecture (Hugging Face Gated DaaS -> Polar.sh):
+Monetization Architecture (Hugging Face DaaS -> Apify Store & RapidAPI Hub):
   1. Publishes crisp, real daily sample Parquet feeds (`data/train-00000-of-00001.parquet`)
      that immediately activate Hugging Face's native SQL Dataset Viewer for organic ML/quant discovery.
-  2. Never leaks full commercial history publicly — routes buyers to Polar.sh subscriptions
-     whose webhook adds buyers to the private/gated full-history Hugging Face repository + API Gateway.
+  2. Never leaks full commercial history publicly — routes buyers to Apify Store (Pay-Per-Event) and RapidAPI Hub commercial API plans.
 """
 from __future__ import annotations
 
@@ -172,7 +171,7 @@ This public repository contains a rolling **daily evaluation sample** (non-comme
 For commercial rights, **full historical Parquet partitions**, automated daily syncs, and real-time REST / MCP API access:
 
 1. **Apify Store (Pay-Per-Event):** `https://apify.com/ultrathink-labs/{feed['actor_slug']}`
-2. **Gated Full-History Parquet Subscription (Polar.sh):** Subscribe via Ultrathink Labs Polar.sh Checkout to automatically unlock the private/gated Hugging Face full-history repository and commercial API key.
+2. **RapidAPI Hub (Commercial REST API Plans):** `https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrathink-edge-data-seo-geo-api/pricing`
 """
 
 

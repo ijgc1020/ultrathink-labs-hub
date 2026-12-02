@@ -28,8 +28,9 @@
 - **Live OpenAPI 3.1 Spec (37 Endpoints):** https://api.eurocompliancestudio.com/openapi.json
 - **Remote MCP Server (`36` Google Connected Apps Submitted JSON-RPC 2.0 Tools):** `POST https://api.eurocompliancestudio.com/mcp`
 - **Full 5-Protocol Agentic Discovery:** [`.well-known/ucp`](https://eurocompliancestudio.com/.well-known/ucp) · [`.well-known/agent-card.json` (A2A)](https://eurocompliancestudio.com/.well-known/agent-card.json) · [`.well-known/mcp.json`](https://eurocompliancestudio.com/.well-known/mcp.json) · [`/llms.txt`](https://eurocompliancestudio.com/llms.txt) · [`/llms-full.txt`](https://eurocompliancestudio.com/llms-full.txt) · `Accept: text/markdown`
-- **RapidAPI Hub Listing:** https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrathink-edge-data-seo-geo-api
-- **Pro License Key Checkout (Polar.sh, $9/mo):** https://buy.polar.sh/polar_cl_ytJMazKsPNhlQhYWz2clvM6f2QXoHEME4RItd1BKRAN
+- **Official MCP Registry (`active`):** `io.github.ijgc1020/ultrathink-api-gateway` (`https://registry.modelcontextprotocol.io/v0.1/servers?search=ultrathink`)
+- **RapidAPI Hub (`29` Endpoints & Pro Plans):** https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrathink-edge-data-seo-geo-api/pricing
+- **Apify Store (`12` Public Actors):** https://apify.com/ultrathink-labs
 
 ---
 

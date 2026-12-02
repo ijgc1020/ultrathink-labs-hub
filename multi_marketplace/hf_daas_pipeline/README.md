@@ -4,7 +4,7 @@ Automated daily builder that converts 5 live Ultrathink Labs pure-HTTP intellige
 
 ## Monetization Strategy (Sample-Public + Gated-Full)
 1. **Never publish full commercial history publicly.** Push only rolling daily evaluation samples (`CC-BY-NC-4.0`) to public Hugging Face repositories to rank in ML/quant search and Hugging Face Dataset Viewer.
-2. **Route commercial buyers to Polar.sh** (`5% + 50¢` Starter MoR, `$0/mo` base), where a lightweight webhook grants access to your gated/private full-history Parquet repos (`huggingface_hub` API) and live API Gateway keys.
+2. **Route commercial buyers to Apify Store & RapidAPI Hub** (or direct Stripe Billing), granting access to full commercial API tiers and automated daily pipelines.
 
 ## Run Locally
 ```bash
