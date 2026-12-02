@@ -1,0 +1,23 @@
+name: Weekly Top-100 Google UCP, A2A & /llms.txt Benchmark
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run Top-100 Global UCP/A2A/llms.txt Benchmark
+        run: python scripts/benchmark_top100_ucp_geo.py
+      - name: Commit updated JSON benchmark if changed
+        run: |
+          git config user.name "ultrathink-bot"
+          git config user.email "ijgc1020pr@gmail.com"
+          git add data/ucp_geo_benchmark_top100.json || true
+          git diff --cached --quiet || (git commit -m "chore(benchmark): weekly Top-100 Google UCP, A2A & /llms.txt refresh" && git push)
