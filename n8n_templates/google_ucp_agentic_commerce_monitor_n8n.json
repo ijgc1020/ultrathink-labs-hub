@@ -44,5 +44,24 @@
     }
   },
   "settings": { "executionOrder": "v1" },
-  "tags": ["google-ucp", "agentic-commerce", "llms-txt", "a2a", "seo", "shopify"]
+  "tags": [
+    {
+      "name": "google-ucp"
+    },
+    {
+      "name": "agentic-commerce"
+    },
+    {
+      "name": "llms-txt"
+    },
+    {
+      "name": "a2a"
+    },
+    {
+      "name": "seo"
+    },
+    {
+      "name": "shopify"
+    }
+  ]
 }

@@ -81,7 +81,7 @@
         320
       ],
       "parameters": {
-        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = r.market_ticker || r.ticker || JSON.stringify(r).slice(0, 60);\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const pool = Number(r.daily_reward_pool_usd || r.period_reward_usd || 0);\n  const hi = pool >= 50;\n  out.push({ json: { ...r, _priority_score: hi ? 90 : 45, _high_priority: hi, _alert_line: `Kalshi LIP [${key}] Daily Pool=$${pool} | Title=${r.title || ''}` } });\n}\nreturn out;"
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = r.ticker ? `${r.ticker}:${r.side || ''}` : JSON.stringify(r).slice(0, 60);\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const pool = Number(r.daily_pool_usd || 0);\n  const hi = pool >= 50;\n  out.push({ json: { ...r, _priority_score: hi ? 90 : 45, _high_priority: hi, _alert_line: `Kalshi LIP [${r.ticker || ''}${r.side ? ' ' + r.side : ''}] Series=${r.series || ''} | Daily Pool=$${pool} | Est Daily ROI=${r.est_daily_roi_pct ?? 0}%` } });\n}\nreturn out;"
       }
     },
     {

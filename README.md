@@ -4,7 +4,7 @@
 [![AI-Search GEO](https://eurocompliancestudio.com/badge/geo?domain=eurocompliancestudio.com&score=100)](https://eurocompliancestudio.com/llms-txt-generator)
 [![EU Compliance](https://eurocompliancestudio.com/badge/compliance?domain=eurocompliancestudio.com&score=100)](https://eurocompliancestudio.com/bfsg-accessibility-check)
 
-**27 ultra-lean (`128 MB` RAM) Apify Actors**, **`40+` free EN/DE/FR/ES compliance & AI-commerce web tools**, **`37` Cloudflare Edge REST endpoints**, **`36` Google Connected Apps submitted Remote MCP tools**, **Google A2A Agent Card + Markdown-for-Agents**, **Top-100 Global Google UCP & A2A Leaderboard**, **Head-to-Head Brand Battle Cards**, **Downloadable WooCommerce UCP WordPress Plugin**, **Free GitHub Action + Embeddable Blog Widget**, **14 n8n AI-ready workflows + `n8n-nodes-ultrathink-data` v2.0**, **daily Apache Parquet datasets**, our **Shopify App (`Ultrathink GEO & Recall Shield`)**, and **Chrome Web Store Extension (`GEO & llms.txt SEO Auditor`)**.
+**27 live public ultra-lean (`128 MB` RAM) Apify Actors** (+ 2 final Wave-2 queued), **`40+` free EN/DE/FR/ES compliance & AI-commerce web tools**, **`37+` Cloudflare Edge REST endpoints** (`38` documented in `openapi.json` including `/v1/auth-check`), **`36` Remote MCP tools**, **Google A2A Agent Card + Markdown-for-Agents**, **Top-100 Global Google UCP & A2A Leaderboard**, **Head-to-Head Brand Battle Cards**, **Downloadable WooCommerce UCP WordPress Plugin**, **Free GitHub Action + Embeddable Blog Widget**, **14 n8n AI-ready workflows + `n8n-nodes-ultrathink-data` v2.0**, **10 daily Apache Parquet datasets on Hugging Face (`ijgc1020`)**, our **Shopify App (`Ultrathink GEO & Recall Shield`)**, and **Chrome Web Store Extension (`GEO & llms.txt SEO Auditor`)**.
 
 ## 2026 Original Top-100 Global Benchmark Discovery: PayPal, Chewy & 15 Shopify DTC Leaders Live on UCP vs 0% at Amazon, Walmart, Nike, Apple & Stripe
 
@@ -16,7 +16,7 @@
 
 ## Live Production Endpoints (Custom Branded Global Edge)
 
-- **EuroCompliance Studio (24 Free Interactive Tools · EN / DE / FR / ES):**
+- **EuroCompliance Studio (`40+` Free Interactive Tools · EN / DE / FR / ES):**
   - Home & English: https://eurocompliancestudio.com
   - Google UCP (`/.well-known/ucp`) Validator & Generator: https://eurocompliancestudio.com/ucp-validator
   - Free `/llms.txt` & AI Bot Checker: https://eurocompliancestudio.com/llms-txt-generator
@@ -25,12 +25,12 @@
   - Español (EUDR TRACES-NT / Factura EN 16931): https://eurocompliancestudio.com/es · https://eurocompliancestudio.com/eudr-geojson-validador
 - **Shopify Partner App (`Ultrathink GEO & Recall Shield`):** https://app.eurocompliancestudio.com/app
 - **Chrome Extension (`GEO & llms.txt SEO Auditor`):** Item ID `highmebdpljbnljeiajnncbifedijcaj` (Pending Chrome Web Store review)
-- **Live OpenAPI 3.1 Spec (37 Endpoints):** https://api.eurocompliancestudio.com/openapi.json
-- **Remote MCP Server (`36` Google Connected Apps Submitted JSON-RPC 2.0 Tools):** `POST https://api.eurocompliancestudio.com/mcp`
+- **Live OpenAPI 3.1 Spec (`37+` Edge Endpoints / `38` incl. `/v1/auth-check`):** https://api.eurocompliancestudio.com/openapi.json
+- **Remote MCP Server (`36` Read-Only JSON-RPC 2.0 Tools):** `POST https://api.eurocompliancestudio.com/mcp`
 - **Full 5-Protocol Agentic Discovery:** [`.well-known/ucp`](https://eurocompliancestudio.com/.well-known/ucp) · [`.well-known/agent-card.json` (A2A)](https://eurocompliancestudio.com/.well-known/agent-card.json) · [`.well-known/mcp.json`](https://eurocompliancestudio.com/.well-known/mcp.json) · [`/llms.txt`](https://eurocompliancestudio.com/llms.txt) · [`/llms-full.txt`](https://eurocompliancestudio.com/llms-full.txt) · `Accept: text/markdown`
 - **Official MCP Registry (`active`):** `io.github.ijgc1020/ultrathink-api-gateway` (`https://registry.modelcontextprotocol.io/v0.1/servers?search=ultrathink`)
-- **RapidAPI Hub (`29` Endpoints & Pro Plans):** https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrathink-edge-data-seo-geo-api/pricing
-- **Apify Store (`12` Public Actors):** https://apify.com/ultrathink-labs
+- **RapidAPI Hub (Commercial REST API Plans):** https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrathink-edge-data-seo-geo-api/pricing
+- **Apify Store (`27` Live Public Actors + 2 Final Wave-2 Queued):** https://apify.com/ultrathink-labs
 
 ---
 
@@ -67,15 +67,16 @@
 | **Tender & Procurement Feed Normalizer** | Procurement / B2B | [Run on Apify](https://apify.com/link?actor=ultrathink-labs/tender-feed-normalizer) |
 | **Deployer Reputation — Supplied-edge Heuristic** | Web3 Risk | [Run on Apify](https://apify.com/link?actor=ultrathink-labs/deployer-reputation-heuristic) |
 
-### Staged & 6-Tier PPE-Activated Rollout Queue (Cloud-Verified at `128 MB`)
-- **Wave 1 (Days 3–4 Automated Drip — `10` remaining of `20`):** `steam-games-reviews-intel`, `internet-archive-wayback-intel`, `hackernews-ai-trends-intel`, `sec-edgar-insider-clusters`, `kalshi-lip-intelligence`, `defi-liquidation-radar`, `biotech-fda-catalyst-radar`, `openfda-drug-device-recalls`, `federal-register-rules-monitor`, `onchain-proxy-upgrade-tracker`
-- **Wave 2 (Cross-Nation Arbitrage Fleet):** `taiwan-semiconductor-monthly-revenue`, `us-uk-hts-tariff-duty-api`, `eu-ted-procurement-tenders`, `eu-latam-kyb-company-registry`, `eu-ctis-global-recalls-radar`, `eu-einvoice-eudr-compliance-pro`, `spain-boe-china-modelscope-intel`
+### Additional Live Public Actors & Final Wave-2 Queue (All Cloud-Verified at `128 MB`)
+- **Live Public Wave-1 Quant, Regulatory & Web Intel (`10`):** `steam-games-reviews-intel`, `internet-archive-wayback-intel`, `hackernews-ai-trends-intel`, `sec-edgar-insider-clusters`, `kalshi-lip-intelligence`, `defi-liquidation-radar`, `biotech-fda-catalyst-radar`, `openfda-drug-device-recalls`, `federal-register-rules-monitor`, `onchain-proxy-upgrade-tracker`
+- **Live Public Wave-2 Cross-Nation Arbitrage (`5`):** `us-uk-hts-tariff-duty-api`, `eu-ted-procurement-tenders`, `eu-latam-kyb-company-registry`, `eu-ctis-global-recalls-radar`, `spain-boe-china-modelscope-intel`
+- **Final Wave-2 Rollout Queue (`2`):** `taiwan-semiconductor-monthly-revenue`, `eu-einvoice-eudr-compliance-pro`
 
 ---
 
-## Daily Apache Parquet Feeds on Hugging Face (`ijgc1020`)
+## Daily Apache Parquet Feeds on Hugging Face (`ijgc1020/<slug>`)
 
-Automated daily refresh via `.github/workflows/daily-hf-parquet-sync.yml` across **9 live Parquet datasets** (5 Wave-1 + 4 Wave-2 Cross-Nation feeds: Taiwan Semiconductor Monthly Revenue, EU TED Tenders, France BODACC Insolvencies, and EU CTIS Clinical Trials).
+Automated daily refresh via `.github/workflows/daily-hf-parquet-sync.yml` across **10 Hugging Face Parquet datasets** (`ijgc1020/<slug>`): 5 Wave-1 sample feeds, 4 Wave-2 Cross-Nation feeds (`ultrathink-taiwan-semi-revenue-sample`, `ultrathink-eu-ted-tenders-sample`, `ultrathink-eu-kyb-bodacc-sample`, `ultrathink-eu-ctis-recalls-sample`), and the **2026 Global Top-100 Google UCP, A2A & `/llms.txt` Brand Benchmark** (`ijgc1020/ultrathink-global-ucp-a2a-benchmark-2026`).
 
 ## Connect Instantly via Remote MCP (Claude, Cursor, Windsurf, n8n)
 

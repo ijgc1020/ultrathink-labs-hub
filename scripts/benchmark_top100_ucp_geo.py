@@ -7,6 +7,7 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
+from pathlib import Path
 
 BRANDS = [
     # Shopify Plus / DTC Ecommerce (20)
@@ -132,18 +133,28 @@ def fetch_text(url, accept="*/*", timeout=6.5):
 def parse_blocked_bots(robots_txt):
     blocked = set()
     cur_agents = []
+    saw_rule = False
     for raw in robots_txt.splitlines():
+        if not raw.strip():
+            cur_agents = []
+            saw_rule = False
+            continue
         line = raw.split("#", 1)[0].strip()
         if not line or ":" not in line:
             continue
         k, v = [p.strip() for p in line.split(":", 1)]
         kl = k.lower()
         if kl == "user-agent":
-            cur_agents = [v.lower()]
-        elif kl == "disallow" and v == "/":
-            for ag in cur_agents:
-                if ag in AI_BOTS:
-                    blocked.add(ag)
+            if saw_rule:
+                cur_agents = []
+                saw_rule = False
+            cur_agents.append(v.lower())
+        else:
+            saw_rule = True
+            if kl == "disallow" and v in ("/", "/*"):
+                for ag in cur_agents:
+                    if ag in AI_BOTS:
+                        blocked.add(ag)
     return sorted(blocked)
 
 def audit_brand(item):
@@ -191,39 +202,45 @@ def audit_brand(item):
         "blocked_ai_bots": blocked,
     }
 
-t0 = time.time()
-with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex:
-    rows = list(ex.map(audit_brand, BRANDS))
+def main():
+    t0 = time.time()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex:
+        rows = list(ex.map(audit_brand, BRANDS))
 
-rows.sort(key=lambda r: (-r["score"], -int(r["has_ucp"]), -int(r["has_llms_txt"]), r["brand"].lower()))
-n = len(rows)
-ucp_cnt = sum(1 for r in rows if r["has_ucp"])
-llms_cnt = sum(1 for r in rows if r["has_llms_txt"])
-a2a_cnt = sum(1 for r in rows if r["has_a2a"])
-blk_cnt = sum(1 for r in rows if r["blocked_ai_bots"])
-avg_sc = round(sum(r["score"] for r in rows) / n, 1)
+    rows.sort(key=lambda r: (-r["score"], -int(r["has_ucp"]), -int(r["has_llms_txt"]), r["brand"].lower()))
+    n = len(rows)
+    ucp_cnt = sum(1 for r in rows if r["has_ucp"])
+    llms_cnt = sum(1 for r in rows if r["has_llms_txt"])
+    a2a_cnt = sum(1 for r in rows if r["has_a2a"])
+    blk_cnt = sum(1 for r in rows if r["blocked_ai_bots"])
+    avg_sc = round(sum(r["score"] for r in rows) / n, 1)
 
-out = {
-    "meta": {
-        "measured_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "brands_audited": n,
-        "ucp_adopted_count": ucp_cnt,
-        "ucp_adopted_pct": round(ucp_cnt * 100.0 / n, 1),
-        "llms_txt_count": llms_cnt,
-        "llms_txt_pct": round(llms_cnt * 100.0 / n, 1),
-        "a2a_agent_card_count": a2a_cnt,
-        "a2a_agent_card_pct": round(a2a_cnt * 100.0 / n, 1),
-        "blocking_ai_bots_count": blk_cnt,
-        "blocking_ai_bots_pct": round(blk_cnt * 100.0 / n, 1),
-        "avg_score": avg_sc,
-    },
-    "rows": rows,
-}
-out_path = r"C:\Users\Ian\.gemini\antigravity\scratch\aegis-zero\data\ucp_geo_benchmark_top100.json"
-with open(out_path, "w", encoding="utf-8") as f:
-    json.dump(out, f, indent=2)
-print(f"BENCHMARK TOP-100 DONE in {time.time() - t0:.1f}s -> {out_path}")
-print("META:", json.dumps(out["meta"]))
-print("UCP LIVE BRANDS:", [r["brand"] for r in rows if r["has_ucp"]])
-print("A2A LIVE BRANDS:", [r["brand"] for r in rows if r["has_a2a"]])
-print("AI-BOT BLOCKERS:", [(r["brand"], len(r["blocked_ai_bots"])) for r in rows if r["blocked_ai_bots"]])
+    out = {
+        "meta": {
+            "measured_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "brands_audited": n,
+            "ucp_adopted_count": ucp_cnt,
+            "ucp_adopted_pct": round(ucp_cnt * 100.0 / n, 1),
+            "llms_txt_count": llms_cnt,
+            "llms_txt_pct": round(llms_cnt * 100.0 / n, 1),
+            "a2a_agent_card_count": a2a_cnt,
+            "a2a_agent_card_pct": round(a2a_cnt * 100.0 / n, 1),
+            "blocking_ai_bots_count": blk_cnt,
+            "blocking_ai_bots_pct": round(blk_cnt * 100.0 / n, 1),
+            "avg_score": avg_sc,
+        },
+        "rows": rows,
+    }
+    out_path = Path(__file__).resolve().parent.parent / "data" / "ucp_geo_benchmark_top100.json"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with out_path.open("w", encoding="utf-8") as f:
+        json.dump(out, f, indent=2)
+    print(f"BENCHMARK TOP-100 DONE in {time.time() - t0:.1f}s -> {out_path}")
+    print("META:", json.dumps(out["meta"]))
+    print("UCP LIVE BRANDS:", [r["brand"] for r in rows if r["has_ucp"]])
+    print("A2A LIVE BRANDS:", [r["brand"] for r in rows if r["has_a2a"]])
+    print("AI-BOT BLOCKERS:", [(r["brand"], len(r["blocked_ai_bots"])) for r in rows if r["blocked_ai_bots"]])
+
+
+if __name__ == "__main__":
+    main()

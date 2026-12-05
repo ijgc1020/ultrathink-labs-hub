@@ -1,20 +1,626 @@
 {
   "info": {
-    "name": "Ultrathink Labs \u2014 10 Pure-HTTP Data & AI Intelligence APIs",
+    "name": "Ultrathink Labs — EuroCompliance Studio, Google UCP & Global Edge APIs (v3.1)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Sub-second pure-HTTP APIs for Direct ATS Jobs (Greenhouse/Lever/Ashby), B2B Domain Email & Tech-Stack Enrichment, Technical SEO + llms.txt GEO Auditing, Google News, Live 2026 Apple App Store Reviews, Podcast Host Emails, Shopify Catalogs, Substack, SEC Form 4 Cash Buys & Biotech Phase-3 Catalysts."
+    "description": "Sub-second pure-HTTP Cloudflare Edge APIs at https://api.eurocompliancestudio.com covering Google UCP (/.well-known/ucp) & A2A audits, Brand-vs-Brand UCP comparisons, EU BFSG/DSGVO/EN 16931/EUDR/CBAM/DPP/GPSR compliance, US/UK 10-digit HTS landed duty calculations, Global GTIN safety recalls, Taiwan TWSE Semiconductor revenue, EU TED v3 tenders, Pan-EU/LATAM KYB, Direct ATS jobs, SEO/GEO llms.txt audits, B2B domain enrichment, and SEC Form 4 cash buys."
   },
   "variable": [
     {
       "key": "BASE_URL",
-      "value": "https://ultrathink-api-gateway.ijgc1020pr.workers.dev"
+      "value": "https://api.eurocompliancestudio.com"
     },
     {
       "key": "ULTRATHINK_API_KEY",
-      "value": "your_polar_or_rapidapi_key"
+      "value": "your_ultrathink_api_key"
     }
   ],
   "item": [
+    {
+      "name": "Verify Pro API Key Entitlement",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/auth-check",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "auth-check"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Google UCP (/.well-known/ucp), A2A & /llms.txt Audit",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/ucp-audit?url=https://allbirds.com",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "ucp-audit"
+          ],
+          "query": [
+            {
+              "key": "url",
+              "value": "https://allbirds.com"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Head-to-Head Google UCP & GEO Brand Comparison",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/ucp-compare?a=allbirds.com&b=amazon.com",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "ucp-compare"
+          ],
+          "query": [
+            {
+              "key": "a",
+              "value": "allbirds.com"
+            },
+            {
+              "key": "b",
+              "value": "amazon.com"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "2026 Global Top-100 Google UCP & A2A Leaderboard",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/ucp-leaderboard",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "ucp-leaderboard"
+          ]
+        }
+      }
+    },
+    {
+      "name": "EU/DACH Site Compliance Scanner (BFSG, DSGVO, DMARC/SPF, llms.txt)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/eu-site-compliance?url=https://eurocompliancestudio.com",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "eu-site-compliance"
+          ],
+          "query": [
+            {
+              "key": "url",
+              "value": "https://eurocompliancestudio.com"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "EU EAA / German BFSG Accessibility Statement Generator",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/bfsg-statement?url=https://eurocompliancestudio.com&company=MusterShop+GmbH&lang=de",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "bfsg-statement"
+          ],
+          "query": [
+            {
+              "key": "url",
+              "value": "https://eurocompliancestudio.com"
+            },
+            {
+              "key": "company",
+              "value": "MusterShop GmbH"
+            },
+            {
+              "key": "lang",
+              "value": "de"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "US/UK 10-Digit HTS & Section 301 Landed Duty Calculator",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/import-duty-calc?hts=8471.30.0100&value_usd=3500&freight_usd=250&qty=50&origin=CN&dest=US",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "import-duty-calc"
+          ],
+          "query": [
+            {
+              "key": "hts",
+              "value": "8471.30.0100"
+            },
+            {
+              "key": "value_usd",
+              "value": "3500"
+            },
+            {
+              "key": "freight_usd",
+              "value": "250"
+            },
+            {
+              "key": "qty",
+              "value": "50"
+            },
+            {
+              "key": "origin",
+              "value": "CN"
+            },
+            {
+              "key": "dest",
+              "value": "US"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "USITC HTS & UK HMRC Tariff Lookup",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/tariff-hts-lookup?keyword=laptop&country=US&limit=15",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "tariff-hts-lookup"
+          ],
+          "query": [
+            {
+              "key": "keyword",
+              "value": "laptop"
+            },
+            {
+              "key": "country",
+              "value": "US"
+            },
+            {
+              "key": "limit",
+              "value": "15"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Global GTIN Product Safety Recalls (FR RappelConso, US CPSC, EU RASFF)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/global-recalls?q=charger&source=ALL&limit=15",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "global-recalls"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "charger"
+            },
+            {
+              "key": "source",
+              "value": "ALL"
+            },
+            {
+              "key": "limit",
+              "value": "15"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Taiwan TWSE Semiconductor Monthly Revenue (TSMC/Foxconn/MediaTek)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/taiwan-monthly-revenue?symbols=2330,2317,2454,2382,6669&limit=25",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "taiwan-monthly-revenue"
+          ],
+          "query": [
+            {
+              "key": "symbols",
+              "value": "2330,2317,2454,2382,6669"
+            },
+            {
+              "key": "limit",
+              "value": "25"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "EU TED v3 Public Procurement Tenders",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/eu-ted-tenders?countries=DEU,FRA&keyword=software&days=14&limit=15",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "eu-ted-tenders"
+          ],
+          "query": [
+            {
+              "key": "countries",
+              "value": "DEU,FRA"
+            },
+            {
+              "key": "keyword",
+              "value": "software"
+            },
+            {
+              "key": "days",
+              "value": "14"
+            },
+            {
+              "key": "limit",
+              "value": "15"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Pan-EU & LATAM KYB Registry + EU VIES VAT",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/eu-kyb-registry?country=FR&q=mistral&limit=10",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "eu-kyb-registry"
+          ],
+          "query": [
+            {
+              "key": "country",
+              "value": "FR"
+            },
+            {
+              "key": "q",
+              "value": "mistral"
+            },
+            {
+              "key": "limit",
+              "value": "10"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "France BODACC Corporate Insolvency & M&A Events",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/france-bodacc-events?limit=15",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "france-bodacc-events"
+          ],
+          "query": [
+            {
+              "key": "limit",
+              "value": "15"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Spain Official State Gazette (BOE)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/spain-boe-gazette?limit=25",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "spain-boe-gazette"
+          ],
+          "query": [
+            {
+              "key": "limit",
+              "value": "25"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "China Alibaba ModelScope Open-Weights AI Radar",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/china-modelscope-radar?sort=GmtModified&limit=15",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "china-modelscope-radar"
+          ],
+          "query": [
+            {
+              "key": "sort",
+              "value": "GmtModified"
+            },
+            {
+              "key": "limit",
+              "value": "15"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "EU CTIS Clinical Trials Search",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/eu-ctis-trials?keyword=oncology&limit=15",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "eu-ctis-trials"
+          ],
+          "query": [
+            {
+              "key": "keyword",
+              "value": "oncology"
+            },
+            {
+              "key": "limit",
+              "value": "15"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "EU GPSR Storefront Safety Block Generator (POST)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"productName\": \"USB-C Fast Charger 65W\", \"sku\": \"CHG-65W-EU\", \"manufacturerName\": \"Acme Electronics Ltd\", \"manufacturerAddress\": \"100 Tech Way, Austin, TX\", \"manufacturerEmail\": \"safety@example.com\", \"euRpName\": \"EU Compliance Rep GmbH\", \"euRpAddress\": \"Friedrichstr. 12, 10117 Berlin, DE\", \"euRpEmail\": \"eurp@example.com\"}"
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/v1/gpsr-generator",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "gpsr-generator"
+          ]
+        }
+      }
+    },
+    {
+      "name": "EU CBAM Emissions Calculator & Quarterly XML Builder (POST)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"cnCode\": \"72081000\", \"massTonnes\": 25, \"originCountry\": \"TR\", \"importerEori\": \"DE123456789012345\", \"euEtsPriceEurPerT\": 75}"
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/v1/cbam-validate",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "cbam-validate"
+          ]
+        }
+      }
+    },
+    {
+      "name": "EU Digital Product Passport (DPP / GS1 JSON-LD) Generator (POST)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"productName\": \"Recycled Merino Runner\", \"brand\": \"NordicStep\", \"gtin\": \"04012345678901\", \"serial\": \"SN-2026-0001\", \"domain\": \"example.com\", \"carbonFootprintKg\": 8.4, \"recycledContentPct\": 62}"
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/v1/dpp-generate",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "dpp-generate"
+          ]
+        }
+      }
+    },
     {
       "name": "Direct ATS Jobs (Greenhouse, Lever & Ashby)",
       "request": {
@@ -26,7 +632,7 @@
           }
         ],
         "url": {
-          "raw": "{{BASE_URL}}/v1/ats-jobs",
+          "raw": "{{BASE_URL}}/v1/ats-jobs?companies=greenhouse:stripe,ashby:linear&limit=20",
           "host": [
             "{{BASE_URL}}"
           ],
@@ -66,7 +672,7 @@
           }
         ],
         "url": {
-          "raw": "{{BASE_URL}}/v1/enrich-domain",
+          "raw": "{{BASE_URL}}/v1/enrich-domain?domains=stripe.com,apify.com",
           "host": [
             "{{BASE_URL}}"
           ],
@@ -78,10 +684,6 @@
             {
               "key": "domains",
               "value": "stripe.com,apify.com"
-            },
-            {
-              "key": "max_pages",
-              "value": "3"
             }
           ]
         }
@@ -98,7 +700,7 @@
           }
         ],
         "url": {
-          "raw": "{{BASE_URL}}/v1/google-news",
+          "raw": "{{BASE_URL}}/v1/google-news?q=NVIDIA&when=7d&country=US&limit=15",
           "host": [
             "{{BASE_URL}}"
           ],
@@ -138,7 +740,7 @@
           }
         ],
         "url": {
-          "raw": "{{BASE_URL}}/v1/appstore-reviews",
+          "raw": "{{BASE_URL}}/v1/appstore-reviews?app_ids=1232780281&countries=us",
           "host": [
             "{{BASE_URL}}"
           ],
@@ -170,7 +772,7 @@
           }
         ],
         "url": {
-          "raw": "{{BASE_URL}}/v1/seo-geo-audit",
+          "raw": "{{BASE_URL}}/v1/seo-geo-audit?urls=https://apify.com,https://stripe.com",
           "host": [
             "{{BASE_URL}}"
           ],
@@ -198,7 +800,7 @@
           }
         ],
         "url": {
-          "raw": "{{BASE_URL}}/v1/podcast-leads",
+          "raw": "{{BASE_URL}}/v1/podcast-leads?keywords=SaaS+founders&limit=8",
           "host": [
             "{{BASE_URL}}"
           ],
@@ -230,7 +832,7 @@
           }
         ],
         "url": {
-          "raw": "{{BASE_URL}}/v1/shopify-catalog",
+          "raw": "{{BASE_URL}}/v1/shopify-catalog?stores=colourpop.com&limit=20",
           "host": [
             "{{BASE_URL}}"
           ],
@@ -262,7 +864,7 @@
           }
         ],
         "url": {
-          "raw": "{{BASE_URL}}/v1/substack-posts",
+          "raw": "{{BASE_URL}}/v1/substack-posts?publications=https://www.lennysnewsletter.com&limit=10",
           "host": [
             "{{BASE_URL}}"
           ],
@@ -294,7 +896,7 @@
           }
         ],
         "url": {
-          "raw": "{{BASE_URL}}/v1/sec-form4-buys",
+          "raw": "{{BASE_URL}}/v1/sec-form4-buys?filings=25&min_usd=10000",
           "host": [
             "{{BASE_URL}}"
           ],
@@ -326,7 +928,7 @@
           }
         ],
         "url": {
-          "raw": "{{BASE_URL}}/v1/biotech-catalysts",
+          "raw": "{{BASE_URL}}/v1/biotech-catalysts?limit=15",
           "host": [
             "{{BASE_URL}}"
           ],

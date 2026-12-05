@@ -1,15 +1,25 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Ultrathink Labs Global Edge Data, Cross-Nation Registry & EU Compliance API",
-    "version": "2.1.0",
-    "description": "21 sub-second pure-HTTP global edge APIs & 22 Remote MCP tools covering Direct ATS Jobs, SEO/GEO llms.txt Audits, Taiwan Semiconductor Monthly Revenue (TWSE), Post-De-Minimis US/UK HTS Tariffs, EU TED Tenders, Pan-EU/LATAM KYB + VIES VAT (FR/PL/CZ/NO/BR/GLEIF), France BODACC Insolvencies, Spain BOE Gazette, China ModelScope AI Radar, EU CTIS Clinical Trials, Global GTIN Product Recalls, XRechnung/Factur-X EN 16931 Validation, EUDR TRACES GeoJSON Auto-Repair, and EU BFSG/DSGVO/DMARC Compliance."
+    "title": "Ultrathink Labs Global Edge Data, Google UCP & EU Compliance API",
+    "version": "3.1.0",
+    "description": "38 sub-second pure-HTTP Cloudflare Edge REST endpoints (37 data, Google UCP/A2A, & EU/US/UK compliance endpoints plus /v1/auth-check) & 36 Remote MCP tools at https://api.eurocompliancestudio.com covering Google UCP (/.well-known/ucp) validation & head-to-head brand comparisons, Top-100 UCP/A2A/llms.txt leaderboard, WooCommerce UCP packs, AI-shopping attribution kits, XRechnung 3.0.2 / Factur-X EN 16931 e-invoice validation & generation, EU EUDR TRACES-NT GeoJSON repair & Copernicus Sentinel-2 deforestation pre-screening, EU CBAM XML, EU ESPR Digital Product Passports, EU GPSR storefront blocks, EU Packaging EPR LUCID/Triman, EU BFSG/DSGVO/DMARC audits & Accessibility Statements, US CPSC CPC certificates, US/UK 10-digit HTS landed duty & Shopify CSV sanitization, Direct ATS Jobs, SEO/GEO audits, Taiwan TWSE Semiconductor Monthly Revenue, EU TED v3 Tenders, Pan-EU/LATAM KYB + VIES VAT, France BODACC, Spain BOE, China ModelScope AI Radar, EU CTIS Clinical Trials, and Global GTIN Product Recalls."
   },
   "servers": [
     {
-      "url": "https://ultrathink-api-gateway.ijgc1020pr.workers.dev"
+      "url": "https://api.eurocompliancestudio.com"
     }
   ],
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "Ultrathink Gateway API Key (Pro tier / batch endpoints). RapidAPI subscribers authenticate via RapidAPI proxy headers."
+      }
+    }
+  },
   "paths": {
     "/v1/ats-jobs": {
       "get": {
@@ -29,6 +39,14 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "remote_only",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
             }
           },
           {
@@ -59,6 +77,14 @@
               "type": "string",
               "default": "https://apify.com"
             }
+          },
+          {
+            "name": "check_aux",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
           }
         ],
         "responses": {
@@ -87,6 +113,22 @@
             "schema": {
               "type": "string",
               "default": "7d"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "US"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "en"
             }
           },
           {
@@ -716,6 +758,389 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/compliance-batch": {
+      "post": {
+        "operationId": "batchComplianceValidate",
+        "summary": "Pro Batch EN 16931 DATEV Export & EUDR GeoJSON Merger (Up to 25 Files, RapidAPI / Pro API Key Required)",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "402": {
+            "description": "Pro License Required"
+          }
+        }
+      }
+    },
+    "/v1/auth-check": {
+      "get": {
+        "operationId": "checkAuthEntitlement",
+        "summary": "Verify Ultrathink Gateway Pro API Key Entitlement",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns entitlement validity flag and commercial pricing URL"
+          }
+        }
+      }
+    },
+    "/v1/ucp-audit": {
+      "get": {
+        "operationId": "auditUcpCommerce",
+        "summary": "Google Universal Commerce Protocol (/.well-known/ucp) Validator, AI Bot Checker & Manifest Generator",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "https://eurocompliancestudio.com"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/ucp-leaderboard": {
+      "get": {
+        "operationId": "getUcpBenchmarkLeaderboard",
+        "summary": "2026 Global Google UCP (/.well-known/ucp), A2A & /llms.txt Adoption Benchmark Dataset (Top 100 Brands)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/ucp-compare": {
+      "get": {
+        "operationId": "compareDomainsUcp",
+        "summary": "Head-to-Head Google UCP, A2A Agent Card, /llms.txt & AI Bot Comparison of Any Two Public Domains",
+        "parameters": [
+          {
+            "name": "a",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "allbirds.com"
+            }
+          },
+          {
+            "name": "b",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "amazon.com"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/bfsg-statement": {
+      "get": {
+        "operationId": "generateBfsgAccessibilityStatement",
+        "summary": "Scan a live website and generate a localized EU EAA / German BFSG Accessibility Statement (EN/DE/FR/ES HTML + Markdown)",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "https://eurocompliancestudio.com"
+            }
+          },
+          {
+            "name": "company",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "MusterShop GmbH"
+            }
+          },
+          {
+            "name": "email",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "accessibility@example.com"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "de",
+              "enum": [
+                "en",
+                "de",
+                "fr",
+                "es"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/import-duty-calc": {
+      "get": {
+        "operationId": "calculateImportDutyLandedCost",
+        "summary": "Validate 10-Digit HTS (catch Shopify CSV truncation), query live USITC/HMRC rates & calculate US/UK landed duty + Section 301 + MPF",
+        "parameters": [
+          {
+            "name": "hts",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "8471.30.0100"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "value_usd",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "default": 3500
+            }
+          },
+          {
+            "name": "freight_usd",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "default": 250
+            }
+          },
+          {
+            "name": "qty",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 50
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "CN"
+            }
+          },
+          {
+            "name": "dest",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "US",
+              "enum": [
+                "US",
+                "UK"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/woo-ucp-pack": {
+      "get": {
+        "operationId": "generateWooCommerceUcpPack",
+        "summary": "Generate Non-Shopify / WooCommerce /.well-known/ucp Manifest, agents.md, WordPress PHP Router & Nginx Config",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "https://your-woo-store.com"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "My Store"
+            }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "woocommerce"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/gpsr-generator": {
+      "post": {
+        "operationId": "generateEuGpsrSafetyBlock",
+        "summary": "Generate EU GPSR (Reg. 2023/988) Manufacturer & Responsible Person Safety Block in HTML, Shopify Liquid & Markdown",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/hts-csv-audit": {
+      "post": {
+        "operationId": "auditSanitizeShopifyHtsCsv",
+        "summary": "Audit & Sanitize Bulk Shopify products_export.csv for 10-Digit HTS Stripped Leading Zeros & 6-Digit Truncations",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/eudr-forest-risk": {
+      "post": {
+        "operationId": "screenEudrDeforestationRisk",
+        "summary": "Live Copernicus Sentinel-2 (2020 Cutoff vs 2026) EUDR Deforestation Pre-Screen, Sovereign GPS Check & TRACES-NT DDS XML Stub",
+        "parameters": [
+          {
+            "name": "commodity",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "coffee"
+            }
+          },
+          {
+            "name": "operator",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "EU Operator GmbH"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/cbam-validate": {
+      "post": {
+        "operationId": "buildEuCbamReport",
+        "summary": "EU CBAM Annex I CN-Code Eligibility, Embedded Emissions (tCO2e) Calculator & Quarterly XML Builder",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/dpp-generate": {
+      "post": {
+        "operationId": "buildEuDppPassport",
+        "summary": "EU Digital Product Passport (DPP/ESPR) GS1 Mod-10 GTIN Validator, Digital Link URI & JSON-LD Generator",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/einvoice-generate": {
+      "post": {
+        "operationId": "generateEn16931Invoice",
+        "summary": "Generate Self-Validated UBL 2.1 XRechnung 3.0.2 or CII Factur-X 1.0 XML (Supports § 19 UStG & FR Art. 293 B)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/ai-attribution-kit": {
+      "get": {
+        "operationId": "getAiAttributionKit",
+        "summary": "Generate GA4 AI-Shopping Channel Regex, Cloudflare Worker AI-Crawler Logger & Nginx AI-Bot Log Filter",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "yourstore.com"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/cpsc-cpc": {
+      "post": {
+        "operationId": "generateCpscCpc",
+        "summary": "Generate 7-Element US CPSC Children's Product Certificate (16 CFR 1110) & CPSIA Sec. 103 Tracking Label",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/epr-lucid-calc": {
+      "post": {
+        "operationId": "calculateEuEprLucid",
+        "summary": "EU Packaging EPR Calculator (Germany VerpackG LUCID & France AGEC/CITEO Triman Annual kg & Fee Estimate)",
         "responses": {
           "200": {
             "description": "OK"

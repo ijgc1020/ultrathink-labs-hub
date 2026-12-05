@@ -138,7 +138,7 @@ configs:
   - config_name: default
     data_files:
       - split: train
-        path: "*.parquet"
+        path: "data/*.parquet"
 ---
 
 # {feed['pretty_name']}
@@ -234,7 +234,7 @@ def main() -> None:
         t0 = time.perf_counter()
         try:
             payload = json.loads(ucp_json.read_text(encoding="utf-8"))
-            rows = payload.get("brands") or []
+            rows = payload.get("rows") or payload.get("brands") or []
             if rows:
                 slug = "ultrathink-global-ucp-a2a-benchmark-2026"
                 ds_dir = OUT_DIR / slug
@@ -250,7 +250,18 @@ def main() -> None:
                         fh.write(json.dumps(r, ensure_ascii=False) + "\n")
                 table = pq.read_table(pq_path)
                 schema_fields = [(f.name, str(f.type)) for f in table.schema]
-                s = payload.get("summary") or {}
+                s = payload.get("meta") or payload.get("summary") or {}
+                total_brands = s.get("brands_audited", s.get("total_brands", len(rows)))
+                measured_utc = s.get("measured_at_utc") or payload.get("generated_utc") or built_utc
+                ucp_count = s.get("ucp_adopted_count", s.get("ucp_live", sum(1 for r in rows if r.get("has_ucp"))))
+                ucp_pct = s.get("ucp_adopted_pct", s.get("ucp_adoption_pct", round(ucp_count * 100.0 / max(1, total_brands), 1)))
+                llms_count = s.get("llms_txt_count", s.get("llms_txt_live", sum(1 for r in rows if r.get("has_llms_txt"))))
+                llms_pct = s.get("llms_txt_pct", round(llms_count * 100.0 / max(1, total_brands), 1))
+                a2a_count = s.get("a2a_agent_card_count", s.get("a2a_live", sum(1 for r in rows if r.get("has_a2a"))))
+                a2a_pct = s.get("a2a_agent_card_pct", s.get("a2a_pct", round(a2a_count * 100.0 / max(1, total_brands), 1)))
+                blocking_count = s.get("blocking_ai_bots_count", s.get("blocking_ai_bots", sum(1 for r in rows if r.get("blocked_ai_bots"))))
+                blocking_pct = s.get("blocking_ai_bots_pct", s.get("blocking_ai_pct", round(blocking_count * 100.0 / max(1, total_brands), 1)))
+                avg_score = s.get("avg_score", s.get("mean_score", round(sum(float(r.get("score", 0)) for r in rows) / max(1, len(rows)), 1)))
                 schema_rows = "\n".join(f"| `{name}` | `{dtype}` |" for name, dtype in schema_fields)
                 card = f"""---
 license: cc-by-4.0
@@ -278,14 +289,14 @@ configs:
 
 # 2026 Global Google UCP (`/.well-known/ucp`), Google A2A & `/llms.txt` Top-100 Brands Benchmark
 
-Live-measured dataset of **{s.get('total_brands', len(rows))} iconic global ecommerce, retail, EU, fintech, SaaS, and AI brands** audited by **Ultrathink Labs — [EuroCompliance Studio](https://eurocompliancestudio.com/ucp-leaderboard)**.
+Live-measured dataset of **{total_brands} iconic global ecommerce, retail, EU, fintech, SaaS, and AI brands** audited by **Ultrathink Labs — [EuroCompliance Studio](https://eurocompliancestudio.com/ucp-leaderboard)**.
 
-- **Generated UTC:** `{payload.get('generated_utc', built_utc)}`
-- **Google UCP (`/.well-known/ucp`) Live:** **{s.get('ucp_adoption_pct', 18.0)}%** ({s.get('ucp_live', 18)}/{s.get('total_brands', 100)}) — including **PayPal**, **Chewy**, and 15 Shopify Plus DTC leaders
-- **`/llms.txt` Live:** **{s.get('llms_txt_pct', 48.0)}%** ({s.get('llms_txt_live', 48)}/{s.get('total_brands', 100)})
-- **Google A2A Agent Card (`/.well-known/agent-card.json`) Live:** **{s.get('a2a_pct', 1.0)}%** ({s.get('a2a_live', 1)}/{s.get('total_brands', 100)})
-- **Actively Blocking AI Crawlers in `robots.txt`:** **{s.get('blocking_ai_pct', 4.0)}%** ({s.get('blocking_ai_bots', 4)}/{s.get('total_brands', 100)})
-- **Global Mean Readiness Score:** **{s.get('mean_score', 51.7)} / 100**
+- **Measured UTC:** `{measured_utc}`
+- **Google UCP (`/.well-known/ucp`) Live:** **{ucp_pct}%** ({ucp_count}/{total_brands}) — including **PayPal**, **Chewy**, and 15 Shopify Plus DTC leaders
+- **`/llms.txt` Live:** **{llms_pct}%** ({llms_count}/{total_brands})
+- **Google A2A Agent Card (`/.well-known/agent-card.json`) Live:** **{a2a_pct}%** ({a2a_count}/{total_brands})
+- **Actively Blocking AI Crawlers in `robots.txt`:** **{blocking_pct}%** ({blocking_count}/{total_brands})
+- **Global Mean Readiness Score:** **{avg_score} / 100**
 
 ## Live Interactive Tools & Open APIs (Zero Server Storage)
 

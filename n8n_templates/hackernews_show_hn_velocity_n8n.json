@@ -65,7 +65,7 @@
         "url": "=https://api.apify.com/v2/acts/ultrathink-labs~hackernews-ai-trends-intel/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\"queries\": [\"Show HN\", \"MCP\", \"AI agent\"], \"minPoints\": 30, \"maxStories\": 25}",
+        "jsonBody": "{\"query\": \"AI\", \"tagFilter\": \"show_hn\", \"minPoints\": 30, \"maxItems\": 25}",
         "options": {
           "timeout": 60000
         }
@@ -81,7 +81,7 @@
         320
       ],
       "parameters": {
-        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = r.object_id || r.hn_url || r.title;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const pts = Number(r.points || 0);\n  const hi = pts >= 80;\n  out.push({ json: { ...r, _priority_score: hi ? 91 : 45, _high_priority: hi, _alert_line: `HN [${pts} pts] ${r.title || ''} -> ${r.url || r.hn_url || ''}` } });\n}\nreturn out;"
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = r.object_id || r.hn_discussion_url || r.story_url || r.title;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const pts = Number(r.points || 0);\n  const hi = pts >= 80;\n  out.push({ json: { ...r, _priority_score: hi ? 91 : 45, _high_priority: hi, _alert_line: `HN [${pts} pts] ${r.title || ''} -> ${r.story_url || r.hn_discussion_url || ''}` } });\n}\nreturn out;"
       }
     },
     {

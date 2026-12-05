@@ -65,7 +65,7 @@
         "url": "=https://api.apify.com/v2/acts/ultrathink-labs~sec-edgar-insider-clusters/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\"maxFilings\": 30, \"minPurchaseUsd\": 25000}",
+        "jsonBody": "{\"maxFilingsToInspect\": 30, \"minPurchaseUsd\": 25000}",
         "options": {
           "timeout": 60000
         }

@@ -20,6 +20,6 @@ jobs:
       - name: Commit updated JSON benchmark if changed
         run: |
           git config user.name "ultrathink-bot"
-          git config user.email "ijgc1020pr@gmail.com"
+          git config user.email "actions@users.noreply.github.com"
           git add data/ucp_geo_benchmark_top100.json || true
           git diff --cached --quiet || (git commit -m "chore(benchmark): weekly Top-100 Google UCP, A2A & /llms.txt refresh" && git push)
