@@ -53,7 +53,7 @@ def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     if isinstance(raw_syms, str):
         raw_syms = [s.strip() for s in raw_syms.split(",") if s.strip()]
     syms = {str(s).strip() for s in raw_syms if str(s).strip()}
-    ind_filter = str(cfg.get("industry") or "").lower().strip()
+    ind_filter = str(cfg.get("industryFilter") or cfg.get("industry") or "").lower().strip()
     limit = max(1, min(200, int(cfg.get("maxRecords") or 50)))
     req = urllib.request.Request(TWSE_URL, headers={"User-Agent": "UltrathinkLabs/2.1", "Accept": "application/json"})
     try:
