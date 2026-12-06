@@ -67,10 +67,9 @@
 | **Tender & Procurement Feed Normalizer** | Procurement / B2B | [Run on Apify](https://apify.com/link?actor=ultrathink-labs/tender-feed-normalizer) |
 | **Deployer Reputation — Supplied-edge Heuristic** | Web3 Risk | [Run on Apify](https://apify.com/link?actor=ultrathink-labs/deployer-reputation-heuristic) |
 
-### Additional Live Public Actors & Final Wave-2 Queue (All Cloud-Verified at `128 MB`)
+### Additional Live Public Actors (All 29 Cloud-Verified at `128 MB`, 100% Live on Apify Store)
 - **Live Public Wave-1 Quant, Regulatory & Web Intel (`10`):** `steam-games-reviews-intel`, `internet-archive-wayback-intel`, `hackernews-ai-trends-intel`, `sec-edgar-insider-clusters`, `kalshi-lip-intelligence`, `defi-liquidation-radar`, `biotech-fda-catalyst-radar`, `openfda-drug-device-recalls`, `federal-register-rules-monitor`, `onchain-proxy-upgrade-tracker`
-- **Live Public Wave-2 Cross-Nation Arbitrage (`5`):** `us-uk-hts-tariff-duty-api`, `eu-ted-procurement-tenders`, `eu-latam-kyb-company-registry`, `eu-ctis-global-recalls-radar`, `spain-boe-china-modelscope-intel`
-- **Final Wave-2 Rollout Queue (`2`):** `taiwan-semiconductor-monthly-revenue`, `eu-einvoice-eudr-compliance-pro`
+- **Live Public Wave-2 Cross-Nation Arbitrage (`7/7` Complete):** `taiwan-semiconductor-monthly-revenue`, `us-uk-hts-tariff-duty-api`, `eu-ted-procurement-tenders`, `eu-latam-kyb-company-registry`, `eu-ctis-global-recalls-radar`, `eu-einvoice-eudr-compliance-pro`, `spain-boe-china-modelscope-intel`
 
 ---
 
