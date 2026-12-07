@@ -1,16 +1,16 @@
 {
   "meta": {
-    "measured_at_utc": "2026-12-01T23:53:28Z",
+    "measured_at_utc": "2026-12-07T18:00:06Z",
     "brands_audited": 100,
-    "ucp_adopted_count": 18,
-    "ucp_adopted_pct": 18.0,
-    "llms_txt_count": 48,
-    "llms_txt_pct": 48.0,
+    "ucp_adopted_count": 20,
+    "ucp_adopted_pct": 20.0,
+    "llms_txt_count": 51,
+    "llms_txt_pct": 51.0,
     "a2a_agent_card_count": 1,
     "a2a_agent_card_pct": 1.0,
-    "blocking_ai_bots_count": 4,
-    "blocking_ai_bots_pct": 4.0,
-    "avg_score": 51.7
+    "blocking_ai_bots_count": 6,
+    "blocking_ai_bots_pct": 6.0,
+    "avg_score": 52.6
   },
   "rows": [
     {
@@ -194,6 +194,18 @@
       "blocked_ai_bots": []
     },
     {
+      "domain": "polar.sh",
+      "brand": "Polar",
+      "sector": "Developer Commerce",
+      "region": "SE/Global",
+      "score": 100,
+      "has_ucp": true,
+      "ucp_version": "2026-08-25",
+      "has_llms_txt": true,
+      "has_a2a": false,
+      "blocked_ai_bots": []
+    },
+    {
       "domain": "ridge.com",
       "brand": "Ridge",
       "sector": "DTC Ecommerce (Shopify)",
@@ -225,6 +237,18 @@
       "score": 80,
       "has_ucp": true,
       "ucp_version": "2026-08-25",
+      "has_llms_txt": false,
+      "has_a2a": false,
+      "blocked_ai_bots": []
+    },
+    {
+      "domain": "ikea.com",
+      "brand": "IKEA",
+      "sector": "EU/Global Retail",
+      "region": "EU/Global",
+      "score": 80,
+      "has_ucp": true,
+      "ucp_version": "2026-04-08",
       "has_llms_txt": false,
       "has_a2a": false,
       "blocked_ai_bots": []
@@ -302,6 +326,18 @@
       "blocked_ai_bots": []
     },
     {
+      "domain": "datadoghq.com",
+      "brand": "Datadog",
+      "sector": "Cloud Observability",
+      "region": "US/Global",
+      "score": 55,
+      "has_ucp": false,
+      "ucp_version": "",
+      "has_llms_txt": true,
+      "has_a2a": false,
+      "blocked_ai_bots": []
+    },
+    {
       "domain": "etsy.com",
       "brand": "Etsy",
       "sector": "Marketplace",
@@ -338,10 +374,10 @@
       "blocked_ai_bots": []
     },
     {
-      "domain": "klarna.com",
-      "brand": "Klarna",
-      "sector": "EU BNPL / Commerce",
-      "region": "SE/Global",
+      "domain": "klaviyo.com",
+      "brand": "Klaviyo",
+      "sector": "Ecommerce Marketing",
+      "region": "US/Global",
       "score": 55,
       "has_ucp": false,
       "ucp_version": "",
@@ -354,6 +390,18 @@
       "brand": "Linear",
       "sector": "B2B SaaS",
       "region": "US/Global",
+      "score": 55,
+      "has_ucp": false,
+      "ucp_version": "",
+      "has_llms_txt": true,
+      "has_a2a": false,
+      "blocked_ai_bots": []
+    },
+    {
+      "domain": "mediamarkt.de",
+      "brand": "MediaMarkt",
+      "sector": "DE Electronics",
+      "region": "DE",
       "score": 55,
       "has_ucp": false,
       "ucp_version": "",
@@ -414,18 +462,6 @@
       "brand": "OTTO",
       "sector": "DE Ecommerce",
       "region": "DE",
-      "score": 55,
-      "has_ucp": false,
-      "ucp_version": "",
-      "has_llms_txt": true,
-      "has_a2a": false,
-      "blocked_ai_bots": []
-    },
-    {
-      "domain": "polar.sh",
-      "brand": "Polar",
-      "sector": "Developer Commerce",
-      "region": "SE/Global",
       "score": 55,
       "has_ucp": false,
       "ucp_version": "",
@@ -534,6 +570,18 @@
       "brand": "Supabase",
       "sector": "Developer Cloud",
       "region": "US/Global",
+      "score": 55,
+      "has_ucp": false,
+      "ucp_version": "",
+      "has_llms_txt": true,
+      "has_a2a": false,
+      "blocked_ai_bots": []
+    },
+    {
+      "domain": "target.com",
+      "brand": "Target",
+      "sector": "US Retail",
+      "region": "US",
       "score": 55,
       "has_ucp": false,
       "ucp_version": "",
@@ -746,18 +794,6 @@
       "blocked_ai_bots": []
     },
     {
-      "domain": "canva.com",
-      "brand": "Canva",
-      "sector": "Design SaaS",
-      "region": "AU/Global",
-      "score": 35,
-      "has_ucp": false,
-      "ucp_version": "",
-      "has_llms_txt": false,
-      "has_a2a": false,
-      "blocked_ai_bots": []
-    },
-    {
       "domain": "cdiscount.com",
       "brand": "Cdiscount",
       "sector": "FR Marketplace",
@@ -794,18 +830,6 @@
       "blocked_ai_bots": []
     },
     {
-      "domain": "datadoghq.com",
-      "brand": "Datadog",
-      "sector": "Cloud Observability",
-      "region": "US/Global",
-      "score": 35,
-      "has_ucp": false,
-      "ucp_version": "",
-      "has_llms_txt": false,
-      "has_a2a": false,
-      "blocked_ai_bots": []
-    },
-    {
       "domain": "decathlon.fr",
       "brand": "Decathlon",
       "sector": "FR/EU Retail",
@@ -822,18 +846,6 @@
       "brand": "DoorDash",
       "sector": "Delivery Commerce",
       "region": "US",
-      "score": 35,
-      "has_ucp": false,
-      "ucp_version": "",
-      "has_llms_txt": false,
-      "has_a2a": false,
-      "blocked_ai_bots": []
-    },
-    {
-      "domain": "ebay.com",
-      "brand": "eBay",
-      "sector": "Marketplace",
-      "region": "US/Global",
       "score": 35,
       "has_ucp": false,
       "ucp_version": "",
@@ -914,18 +926,6 @@
       "blocked_ai_bots": []
     },
     {
-      "domain": "ikea.com",
-      "brand": "IKEA",
-      "sector": "EU/Global Retail",
-      "region": "EU/Global",
-      "score": 35,
-      "has_ucp": false,
-      "ucp_version": "",
-      "has_llms_txt": false,
-      "has_a2a": false,
-      "blocked_ai_bots": []
-    },
-    {
       "domain": "johnlewis.com",
       "brand": "John Lewis",
       "sector": "UK Retail",
@@ -938,10 +938,10 @@
       "blocked_ai_bots": []
     },
     {
-      "domain": "klaviyo.com",
-      "brand": "Klaviyo",
-      "sector": "Ecommerce Marketing",
-      "region": "US/Global",
+      "domain": "klarna.com",
+      "brand": "Klarna",
+      "sector": "EU BNPL / Commerce",
+      "region": "SE/Global",
       "score": 35,
       "has_ucp": false,
       "ucp_version": "",
@@ -966,18 +966,6 @@
       "brand": "M&S",
       "sector": "UK Retail",
       "region": "UK",
-      "score": 35,
-      "has_ucp": false,
-      "ucp_version": "",
-      "has_llms_txt": false,
-      "has_a2a": false,
-      "blocked_ai_bots": []
-    },
-    {
-      "domain": "mediamarkt.de",
-      "brand": "MediaMarkt",
-      "sector": "DE Electronics",
-      "region": "DE",
       "score": 35,
       "has_ucp": false,
       "ucp_version": "",
@@ -1074,18 +1062,6 @@
       "brand": "Sony",
       "sector": "Consumer Tech",
       "region": "JP/Global",
-      "score": 35,
-      "has_ucp": false,
-      "ucp_version": "",
-      "has_llms_txt": false,
-      "has_a2a": false,
-      "blocked_ai_bots": []
-    },
-    {
-      "domain": "target.com",
-      "brand": "Target",
-      "sector": "US Retail",
-      "region": "US",
       "score": 35,
       "has_ucp": false,
       "ucp_version": "",
@@ -1209,6 +1185,39 @@
         "google-extended",
         "gptbot",
         "oai-searchbot",
+        "perplexitybot"
+      ]
+    },
+    {
+      "domain": "canva.com",
+      "brand": "Canva",
+      "sector": "Design SaaS",
+      "region": "AU/Global",
+      "score": 5,
+      "has_ucp": false,
+      "ucp_version": "",
+      "has_llms_txt": false,
+      "has_a2a": false,
+      "blocked_ai_bots": [
+        "anthropic-ai",
+        "claudebot",
+        "gptbot"
+      ]
+    },
+    {
+      "domain": "ebay.com",
+      "brand": "eBay",
+      "sector": "Marketplace",
+      "region": "US/Global",
+      "score": 5,
+      "has_ucp": false,
+      "ucp_version": "",
+      "has_llms_txt": false,
+      "has_a2a": false,
+      "blocked_ai_bots": [
+        "anthropic-ai",
+        "claudebot",
+        "gptbot",
         "perplexitybot"
       ]
     },
