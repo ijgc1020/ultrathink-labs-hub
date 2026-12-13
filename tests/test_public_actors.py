@@ -71,6 +71,19 @@ class RecallCases(Offline):
         with patch.object(self.actor,'_get',side_effect=OSError()), self.assertRaises(RuntimeError):
             self.actor.collect_records(dict(mode='GLOBAL_RECALLS',gtin=self.code))
 
+    def test_ctis_pagination_dedup_schema_and_outage(self):
+        page1 = [{'ctNumber': f'2026-5000{i:02d}-00', 'ctTitle': f'Trial {i}', 'sponsor': 'EU Lab', 'conditions': 'Oncology', 'ctStatus': 4, 'startDateEU': '2026-12-01'} for i in range(30)]
+        page2 = [page1[0], {'ctNumber': '2026-500099-00', 'ctTitle': 'Trial 99', 'sponsor': 'EU Lab', 'conditions': 'Oncology', 'ctStatus': 4, 'startDateEU': '2026-12-02'}]
+        with patch.object(self.actor, '_get', side_effect=[{'data': page1}, {'data': page2}]) as req:
+            rows = self.actor.collect_records(dict(mode='EU_CTIS_TRIALS', keyword='oncology', maxRecords=35))
+        self.assertEqual(len(rows), 31)
+        self.assertEqual([c.args[1]['pagination'] for c in req.call_args_list], [{'page': 1, 'size': 30}, {'page': 2, 'size': 30}])
+        for field in ('timestamp_utc', 'record_id', 'entity_or_brand', 'published_or_start', 'details'):
+            self.assertIn(field, rows[0])
+        self.assertEqual(rows[-1]['record_id'], '2026-500099-00')
+        with patch.object(self.actor, '_get', side_effect=OSError()), self.assertRaises(RuntimeError):
+            self.actor.collect_records(dict(mode='EU_CTIS_TRIALS', keyword='oncology'))
+
 
 class RecallBillingCases(Offline):
     actor=load('eu-ctis-global-recalls-radar')

@@ -292,7 +292,7 @@ configs:
 Live-measured dataset of **{total_brands} iconic global ecommerce, retail, EU, fintech, SaaS, and AI brands** audited by **Ultrathink Labs — [EuroCompliance Studio](https://eurocompliancestudio.com/ucp-leaderboard)**.
 
 - **Measured UTC:** `{measured_utc}`
-- **Google UCP (`/.well-known/ucp`) Live:** **{ucp_pct}%** ({ucp_count}/{total_brands}) — including **PayPal**, **Chewy**, and 15 Shopify Plus DTC leaders
+- **Google UCP (`/.well-known/ucp`) Live:** **{ucp_pct}%** ({ucp_count}/{total_brands}) — including **PayPal**, **Chewy**, **IKEA**, and Shopify Plus DTC leaders
 - **`/llms.txt` Live:** **{llms_pct}%** ({llms_count}/{total_brands})
 - **Google A2A Agent Card (`/.well-known/agent-card.json`) Live:** **{a2a_pct}%** ({a2a_count}/{total_brands})
 - **Actively Blocking AI Crawlers in `robots.txt`:** **{blocking_pct}%** ({blocking_count}/{total_brands})

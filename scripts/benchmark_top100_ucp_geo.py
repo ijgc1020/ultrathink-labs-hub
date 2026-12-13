@@ -119,16 +119,26 @@ BRANDS = [
 
 AI_BOTS = ["gptbot", "claudebot", "anthropic-ai", "perplexitybot", "oai-searchbot", "google-extended"]
 
-def fetch_text(url, accept="*/*", timeout=6.5):
-    req = urllib.request.Request(url, headers={"User-Agent": "UltrathinkLabsBenchmark/3.0 (+https://eurocompliancestudio.com/ucp-leaderboard)", "Accept": accept})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            ct = r.headers.get("Content-Type", "")
-            return r.status, ct, r.read(120_000).decode("utf-8", "replace")
-    except urllib.error.HTTPError as e:
-        return e.code, "", ""
-    except Exception:
-        return 0, "", ""
+def fetch_text(url, accept="*/*", timeout=6.5, retries=1):
+    req = urllib.request.Request(url, headers={"User-Agent": "UltrathinkLabsBenchmark/3.2 (+https://eurocompliancestudio.com/ucp-leaderboard)", "Accept": accept})
+    last = (0, "", "")
+    for attempt in range(retries + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                ct = r.headers.get("Content-Type", "")
+                return r.status, ct, r.read(120_000).decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            last = (e.code, "", "")
+            if e.code not in (429, 500, 502, 503, 504):
+                return last
+        except Exception:
+            last = (0, "", "")
+        if attempt < retries:
+            time.sleep(0.35 * (attempt + 1))
+    return last
+
+def _is_transient_failure(status):
+    return status == 0 or status == 429 or status >= 500
 
 def parse_blocked_bots(robots_txt):
     blocked = set()
@@ -160,23 +170,36 @@ def parse_blocked_bots(robots_txt):
 def audit_brand(item):
     domain, brand, sector, region = item
     origin = f"https://{domain}"
+    unavailable = []
     st_u, _, txt_u = fetch_text(f"{origin}/.well-known/ucp", accept="application/json")
+    if _is_transient_failure(st_u):
+        unavailable.append("ucp")
     has_ucp = False
     ucp_ver = ""
     if st_u == 200 and txt_u.strip().startswith("{"):
         try:
             doc = json.loads(txt_u)
-            if isinstance(doc.get("ucp"), dict) and doc["ucp"].get("version"):
+            ucp_obj = doc.get("ucp") if isinstance(doc, dict) else None
+            if isinstance(ucp_obj, dict) and ucp_obj.get("version") and (ucp_obj.get("services") or ucp_obj.get("capabilities")):
                 has_ucp = True
-                ucp_ver = str(doc["ucp"]["version"])
+                ucp_ver = str(ucp_obj["version"])
         except Exception:
             pass
     st_l, _, txt_l = fetch_text(f"{origin}/llms.txt")
+    if _is_transient_failure(st_l):
+        unavailable.append("llms.txt")
     has_llms = bool(st_l == 200 and len(txt_l.strip()) > 20 and not re.search(r"<html|<!doctype", txt_l[:220], re.I))
     st_r, _, txt_r = fetch_text(f"{origin}/robots.txt")
+    if _is_transient_failure(st_r):
+        unavailable.append("robots.txt")
     blocked = parse_blocked_bots(txt_r) if st_r == 200 else []
     st_a, _, txt_a = fetch_text(f"{origin}/.well-known/agent-card.json", accept="application/json")
     has_a2a = bool(st_a == 200 and txt_a.strip().startswith("{") and ("skills" in txt_a[:800] or "name" in txt_a[:800]))
+    if not has_a2a:
+        st_a2, _, txt_a2 = fetch_text(f"{origin}/.well-known/agent.json", accept="application/json")
+        has_a2a = bool(st_a2 == 200 and txt_a2.strip().startswith("{") and ("skills" in txt_a2[:800] or "name" in txt_a2[:800]))
+        if not has_a2a and (_is_transient_failure(st_a) or _is_transient_failure(st_a2)):
+            unavailable.append("a2a")
 
     score = 25  # baseline HTTPS
     if has_ucp:
@@ -200,6 +223,8 @@ def audit_brand(item):
         "has_llms_txt": has_llms,
         "has_a2a": has_a2a,
         "blocked_ai_bots": blocked,
+        "partial": bool(unavailable),
+        "unavailable": unavailable,
     }
 
 def main():
@@ -207,8 +232,11 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex:
         rows = list(ex.map(audit_brand, BRANDS))
 
-    rows.sort(key=lambda r: (-r["score"], -int(r["has_ucp"]), -int(r["has_llms_txt"]), r["brand"].lower()))
     n = len(rows)
+    partial_cnt = sum(1 for r in rows if r["partial"])
+    if partial_cnt > n * 0.25:
+        raise RuntimeError(f"Aborting benchmark overwrite: {partial_cnt}/{n} brands had transient transport failures.")
+    rows.sort(key=lambda r: (-r["score"], -int(r["has_ucp"]), -int(r["has_llms_txt"]), r["brand"].lower()))
     ucp_cnt = sum(1 for r in rows if r["has_ucp"])
     llms_cnt = sum(1 for r in rows if r["has_llms_txt"])
     a2a_cnt = sum(1 for r in rows if r["has_a2a"])

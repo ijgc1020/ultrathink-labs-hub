@@ -83,17 +83,21 @@ test('failed website checks do not create low-score alerts', () => {
     {target:'b',score_or_area_ha:79,passed:false},
     {target:'c',score_or_area_ha:80,passed:true},
     {target:'d',passed:false},
+    {target:'e',score_or_area_ha:0,passed:false,findings:['No page received (HTTP 403). Check the canonical URL.']},
+    {target:'f',score_or_area_ha:0,passed:false,findings:['The response was not a recognizable HTML document.']},
   ]);
-  assert.deepEqual(Array.from(output,r=>r._high_priority),[false,true,false,false]);
+  assert.deepEqual(Array.from(output,r=>r._high_priority),[false,true,false,false,false,false]);
   assert.match(output[0]._alert_line,/incomplete/);
+  assert.match(output[4]._alert_line,/incomplete/);
+  assert.match(output[5]._alert_line,/incomplete/);
 });
 
 test('comparison output preserves zero and rejects incomplete responses', () => {
-  const pair={domain_a:{domain:'one.example',agentic_commerce_score:0},domain_b:{domain:'two.example',agentic_commerce_score:89}};
+  const pair={winner:'two.example',score_margin:89,domain_a:{domain:'one.example',agentic_commerce_score:0},domain_b:{domain:'two.example',agentic_commerce_score:89}};
   const [result]=format('google_ucp',[{data:[pair]}]);
   assert.equal(result.score_a,0);
   assert.equal(result.battle_card_url,'https://eurocompliancestudio.com/compare?a=one.example&b=two.example');
-  for (const data of [[],[{}],[{domain_a:pair.domain_a}]]) {
+  for (const data of [[],[{}],[{domain_a:pair.domain_a}],[{...pair,partial:true,winner:null}]]) {
     assert.throws(()=>format('google_ucp',[{data}]),/incomplete/);
   }
 });

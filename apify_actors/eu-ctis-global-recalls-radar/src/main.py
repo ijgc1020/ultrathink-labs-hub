@@ -51,34 +51,48 @@ def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
 
     if mode in ("EU_CTIS_TRIALS", "EU_CTIS"):
         out: list[dict[str, Any]] = []
+        seen_ct: set[str] = set()
+        page_size = min(30, limit)
         page = 1
         while len(out) < limit and page <= 3:
             try:
                 d = _get(
                     "https://euclinicaltrials.eu/ctis-public-api/search",
-                    {"pagination": {"page": page, "size": min(30, limit - len(out))}, "searchCriteria": {"containAll": kw or "oncology"}},
+                    {"pagination": {"page": page, "size": page_size}, "searchCriteria": {"containAll": kw or "oncology"}},
                 )
-            except Exception:
+            except (OSError, ValueError, TypeError, AttributeError) as exc:
+                if not out:
+                    raise RuntimeError("EU CTIS API unavailable. Clinical trials could not be retrieved.") from exc
+                print("Partial coverage. EU CTIS pagination interrupted.", file=sys.stderr)
                 break
             batch = d.get("data") or []
             if not batch:
                 break
             for t in batch:
+                ct_num = str(t.get("ctNumber") or "")
+                if ct_num and ct_num in seen_ct:
+                    continue
+                if ct_num:
+                    seen_ct.add(ct_num)
                 out.append({
                     "source": "EU_CTIS",
-                    "reference": t.get("ctNumber") or "",
+                    "reference": ct_num,
                     "title": t.get("ctTitle") or t.get("shortTitle") or "",
                     "sponsor_or_brand": t.get("sponsor") or "",
                     "category_or_condition": t.get("conditions") or "",
                     "gtin_or_status": str(t.get("ctStatus") or ""),
                     "published_date": t.get("startDateEU") or t.get("decisionDate") or "",
-                    "official_url": f"https://euclinicaltrials.eu/search-for-clinical-trials/?lang=en&EUCT={urllib.parse.quote(str(t.get('ctNumber') or ''))}",
+                    "official_url": f"https://euclinicaltrials.eu/search-for-clinical-trials/?lang=en&EUCT={urllib.parse.quote(ct_num)}",
                     "scraped_utc": now,
                 })
                 if len(out) >= limit:
                     break
+            if len(batch) < page_size:
+                break
             page += 1
-        return out[:limit]
+        return [{**row, "timestamp_utc": row["scraped_utc"], "record_id": str(row["reference"]),
+                 "entity_or_brand": str(row["sponsor_or_brand"]), "published_or_start": str(row["published_date"]),
+                 "details": str(row["category_or_condition"])} for row in out[:limit]]
 
     out = []
     # 1. France RappelConso (GTIN/EAN)
