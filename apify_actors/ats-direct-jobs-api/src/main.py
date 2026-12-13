@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import sys
 import urllib.parse
 import urllib.request
@@ -18,13 +19,22 @@ USER_AGENT = "AegisDirectATSJobs/1.0 (+https://apify.com)"
 def get_json(url: str, timeout: int = 12) -> Any:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+        return json.loads(r.read(10_000_000).decode("utf-8"))
+
+
+def _remote(location: str, workplace: str = "") -> bool:
+    if workplace.strip():
+        return workplace.strip().casefold() == "remote"
+    return bool(re.search(r"\bremote\b", location, re.I)
+                and not re.search(r"\b(?:non[- ]?remote|not remote|no remote|hybrid|on[- ]?site)\b", location, re.I))
 
 
 def fetch_greenhouse(slug: str, now_iso: str) -> list[dict[str, Any]]:
     data = get_json(f"https://boards-api.greenhouse.io/v1/boards/{urllib.parse.quote(slug)}/jobs")
     out = []
     for j in data.get("jobs") or []:
+        if not isinstance(j, dict) or not j.get("id"):
+            continue
         loc = ((j.get("location") or {}).get("name")) or ""
         depts = [d.get("name", "") for d in (j.get("departments") or []) if isinstance(d, dict) and d.get("name")]
         out.append({
@@ -35,9 +45,9 @@ def fetch_greenhouse(slug: str, now_iso: str) -> list[dict[str, Any]]:
             "title": j.get("title") or "",
             "department": ", ".join(depts),
             "location": loc,
-            "is_remote": "remote" in loc.lower(),
+            "is_remote": _remote(loc),
             "employment_type": "",
-            "published_at": j.get("updated_at") or j.get("first_published") or "",
+            "published_at": j.get("first_published") or j.get("updated_at") or "",
             "apply_url": j.get("absolute_url") or "",
         })
     return out
@@ -47,8 +57,10 @@ def fetch_ashby(slug: str, now_iso: str) -> list[dict[str, Any]]:
     data = get_json(f"https://api.ashbyhq.com/posting-api/job-board/{urllib.parse.quote(slug)}")
     out = []
     for j in data.get("jobs") or []:
+        if not isinstance(j, dict) or not j.get("id"):
+            continue
         loc = str(j.get("location") or "")
-        is_rem = bool(j.get("isRemote")) or ("remote" in loc.lower()) or (str(j.get("workplaceType") or "").lower() == "remote")
+        is_rem = j["isRemote"] if type(j.get("isRemote")) is bool else _remote(loc, str(j.get("workplaceType") or ""))
         out.append({
             "timestamp_utc": now_iso,
             "ats_provider": "ashby",
@@ -69,11 +81,16 @@ def fetch_lever(slug: str, now_iso: str) -> list[dict[str, Any]]:
     data = get_json(f"https://api.lever.co/v0/postings/{urllib.parse.quote(slug)}?mode=json")
     out = []
     for j in (data if isinstance(data, list) else []):
+        if not isinstance(j, dict) or not j.get("id"):
+            continue
         cats = j.get("categories") or {}
         loc = str(cats.get("location") or "")
         wp = str(j.get("workplaceType") or "")
-        ts_ms = int(j.get("createdAt") or 0)
-        pub = datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc).isoformat() if ts_ms else ""
+        try:
+            ts_ms = int(j.get("createdAt") or 0)
+            pub = datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc).isoformat() if ts_ms else ""
+        except (ValueError, TypeError, OverflowError, OSError):
+            pub = ""
         out.append({
             "timestamp_utc": now_iso,
             "ats_provider": "lever",
@@ -82,7 +99,7 @@ def fetch_lever(slug: str, now_iso: str) -> list[dict[str, Any]]:
             "title": j.get("text") or "",
             "department": str(cats.get("department") or cats.get("team") or ""),
             "location": loc,
-            "is_remote": ("remote" in loc.lower()) or (wp.lower() == "remote"),
+            "is_remote": _remote(loc, wp),
             "employment_type": str(cats.get("commitment") or ""),
             "published_at": pub,
             "apply_url": str(j.get("hostedUrl") or j.get("applyUrl") or ""),
@@ -98,35 +115,37 @@ FETCHERS = {
 
 
 def fetch_company_jobs(spec: str, now_iso: str) -> list[dict[str, Any]]:
-    raw = spec.strip().lower()
-    if ":" in raw:
-        prov, slug = raw.split(":", 1)
-        fn = FETCHERS.get(prov.strip())
-        if fn:
-            try:
-                return fn(slug.strip(), now_iso)
-            except Exception:
-                return []
-    # Auto-detect across Greenhouse -> Ashby -> Lever
-    for prov in ("greenhouse", "ashby", "lever"):
+    provider, sep, slug = spec.strip().partition(":")
+    provider = provider.strip().lower()
+    slug = slug.strip() if sep else spec.strip()
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", slug) or slug in (".", ".."):
+        raise ValueError("Enter a board slug, without a URL or path.")
+    if sep and provider not in FETCHERS:
+        raise ValueError("Use greenhouse, ashby or lever before the colon.")
+    for fetch in ([FETCHERS[provider]] if sep else FETCHERS.values()):
         try:
-            res = FETCHERS[prov](raw, now_iso)
-            if res:
-                return res
-        except Exception:
+            result = fetch(slug, now_iso)
+            if result:
+                return result
+        except (OSError, ValueError, TypeError, AttributeError):
             continue
     return []
 
 
 def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
-    companies = cfg.get("companies") or ["greenhouse:stripe", "greenhouse:anthropic", "ashby:openai", "ashby:linear"]
+    companies = cfg.get("companies", ["greenhouse:stripe", "greenhouse:anthropic", "ashby:openai", "ashby:linear"])
+    if not isinstance(companies, list) or not 1 <= len(companies) <= 100:
+        raise ValueError("Use a list of one to 100 company boards.")
+    if not isinstance(cfg.get("titleKeywords", []), list):
+        raise ValueError("Use a list of job title keywords.")
     kws = [str(k).lower().strip() for k in (cfg.get("titleKeywords") or []) if str(k).strip()]
     remote_only = bool(cfg.get("remoteOnly", False))
     max_per = max(1, min(1000, int(cfg.get("maxJobsPerCompany", 50))))
     now_iso = datetime.now(timezone.utc).isoformat()
 
     out: list[dict[str, Any]] = []
-    for spec in companies[:100]:
+    seen = set()
+    for spec in dict.fromkeys(companies):
         jobs = fetch_company_jobs(str(spec), now_iso)
         kept = 0
         for j in jobs:
@@ -134,6 +153,10 @@ def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
                 continue
             if kws and not any(k in j["title"].lower() for k in kws):
                 continue
+            key = j["ats_provider"], j["company_slug"].casefold(), j["job_id"]
+            if key in seen:
+                continue
+            seen.add(key)
             out.append(j)
             kept += 1
             if kept >= max_per:
@@ -141,25 +164,50 @@ def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+EVENT = 'job'
+FREE_CAP = 25
+
+
+def _budget(actor, count):
+    remaining = actor.get_charging_manager().calculate_max_event_charge_count_within_limit(EVENT)
+    return count if remaining is None else max(0, min(remaining, count))
+
+
+async def _publish(actor, rows):
+    """Use Apify's budget-aware dataset operation. A failed write must fail the run."""
+    confirmed = 0
+    while confirmed < len(rows):
+        size = _budget(actor, min(25, len(rows) - confirmed))
+        if not size:
+            return confirmed, True
+        batch = rows[confirmed:confirmed + size]
+        result = await actor.push_data(batch, charged_event_name=EVENT)
+        if result.charged_count != size:
+            if not result.event_charge_limit_reached:
+                raise RuntimeError('Unexpected event count. Check pricing and dataset before retrying.')
+            return confirmed + result.charged_count, True
+        confirmed += size
+        if result.event_charge_limit_reached:
+            return confirmed, True
+    return confirmed, False
+
+
 async def run_apify() -> None:
-    from apify import Actor  # type: ignore
+    from apify import Actor
 
     async with Actor:
         cfg = await Actor.get_input() or {}
-        is_paying = os.environ.get("APIFY_USER_IS_PAYING") == "1"
-        records = collect_records(cfg)
-        if not is_paying and len(records) > 25:
-            records = records[:25]
-            await Actor.set_status_message("Free tier sample capped at 25 jobs. Upgrade to unlock unlimited ATS feeds.")
-        for rec in records:
-            await Actor.push_data(rec)
-            try:
-                res = await Actor.charge(event_name="job", count=1)
-                if getattr(res, "event_charge_limit_reached", False):
-                    break
-            except Exception:
-                pass
-        await Actor.set_status_message(f"Extracted {len(records)} live ATS job listings.")
+        if not _budget(Actor, 1):
+            await Actor.set_status_message("Run limit reached before processing any records.")
+            return
+        records = await asyncio.to_thread(collect_records, cfg)
+        paying = os.environ.get("APIFY_USER_IS_PAYING") == "1"
+        capped = FREE_CAP is not None and not paying and len(records) > FREE_CAP
+        if capped:
+            records = records[:FREE_CAP]
+        count, limited = await _publish(Actor, records)
+        suffix = " Run limit reached." if limited else (" Sample limit reached." if capped else "")
+        await Actor.set_status_message(f"Saved {count} records.{suffix}")
 
 
 def main() -> None:

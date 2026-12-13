@@ -1,0 +1,183 @@
+"""Consumer regression checks. No network, SDK installation, credentials or billing needed."""
+from datetime import datetime, timedelta, timezone
+import asyncio
+import importlib.util
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+import json
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+
+ROOT = Path(__file__).resolve().parent
+ACTORS = ROOT / 'actors' if (ROOT/'actors').exists() else ROOT.parent / 'apify_actors'
+
+
+def load(slug):
+    path = ACTORS/slug/'src/main.py'
+    spec = importlib.util.spec_from_file_location(slug.replace('-', '_'), path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Offline(unittest.TestCase):
+    def setUp(self):
+        for name in ('socket.create_connection', 'socket.getaddrinfo', 'urllib.request.urlopen'):
+            blocker = patch(name, side_effect=AssertionError('Unexpected network operation'))
+            blocker.start()
+            self.addCleanup(blocker.stop)
+
+
+class RecallCases(Offline):
+    actor = load('eu-ctis-global-recalls-radar')
+    code = '4335619209497'
+
+    def check_feed(self, results, gtin=code):
+        with patch.object(self.actor, '_get', return_value={'results':results}) as request:
+            rows = self.actor.collect_records(dict(mode='GLOBAL_RECALLS',gtin=gtin,keyword='ignored'))
+        self.assertEqual(request.call_count,1)
+        where = parse_qs(urlsplit(request.call_args.args[0]).query)['where']
+        self.assertEqual(where,[f'search(identification_produits,"{gtin}")'])
+        return rows
+
+    def test_code_before_dollar_with_multiple_entries(self):
+        row={'numero_fiche':'x', 'identification_produits':['01234567$lot 1',f' {self.code} $B$2025',self.code]}
+        rows=self.check_feed([row,row])
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]['gtins'],['01234567',self.code])
+        self.assertEqual(rows[0]['gtin_or_status'],self.code)
+        self.assertEqual(rows[0]['record_id'],'x')
+
+    def test_ignore_substrings_and_lot_numbers(self):
+        self.assertEqual(self.check_feed([{'identification_produits':[f'01234567-{self.code}',
+                        f'9{self.code}$batch','01234567$'+self.code]}]),[])
+
+    def test_code_lengths(self):
+        for code in ('00000001','000000000001','0000000000001','00000000000001'):
+            with self.subTest(code=code):
+                self.assertEqual(self.check_feed([{'identification_produits':code+'$X'}],code)[0]['gtins'],[code])
+
+    def test_legacy_single_gtin(self):
+        self.assertEqual(self.check_feed([{'gtin':self.code}])[0]['gtins'],[self.code])
+
+    def test_reject_partial_codes_before_network(self):
+        for code in ('1234','12345ABC678','123456789','123456789012345'):
+            with self.subTest(code=code), self.assertRaises(ValueError):
+                self.actor.collect_records(dict(mode='GLOBAL_RECALLS',gtin=code))
+
+    def test_unavailable_source_not_reported_as_no_match(self):
+        with patch.object(self.actor,'_get',side_effect=OSError()), self.assertRaises(RuntimeError):
+            self.actor.collect_records(dict(mode='GLOBAL_RECALLS',gtin=self.code))
+
+
+class RecallBillingCases(Offline):
+    actor=load('eu-ctis-global-recalls-radar')
+
+    def sdk(self, remaining):
+        sdk = Mock()
+        budget = sdk.get_charging_manager.return_value
+        budget.calculate_max_event_charge_count_within_limit.return_value = remaining
+        sdk.push_data = AsyncMock(return_value=SimpleNamespace(charged_count=remaining,
+                                                               event_charge_limit_reached=True))
+        sdk.charge = AsyncMock(side_effect=AssertionError('No separate charge is allowed'))
+        return sdk
+
+    def test_final_paid_event_is_written_once(self):
+        sdk = self.sdk(1)
+        rows = [{'reference':'A'},{'reference':'B'}]
+        self.assertEqual(asyncio.run(self.actor._publish(sdk, rows)), (1,True))
+        sdk.push_data.assert_awaited_once_with(rows[:1], charged_event_name='regulatory-alert')
+        sdk.charge.assert_not_awaited()
+        self.assertEqual(self.actor.FREE_CAP,20)
+
+    def test_dataset_error_never_falls_back_to_an_unbilled_write(self):
+        sdk = self.sdk(1)
+        sdk.push_data.side_effect = OSError('Simulated write failed')
+        with self.assertRaises(OSError):
+            asyncio.run(self.actor._publish(sdk, [{'reference':'A'}]))
+        sdk.push_data.assert_awaited_once()
+        sdk.charge.assert_not_awaited()
+
+    def test_zero_budget_never_writes_or_charges(self):
+        sdk = self.sdk(0)
+        self.assertEqual(asyncio.run(self.actor._publish(sdk, [{'reference':'A'}])), (0,True))
+        sdk.push_data.assert_not_awaited()
+        sdk.charge.assert_not_awaited()
+
+    def test_unexpected_count_aborts_before_more_publication(self):
+        sdk = self.sdk(5)
+        sdk.push_data.return_value = SimpleNamespace(charged_count=0, event_charge_limit_reached=False)
+        with self.assertRaises(RuntimeError):
+            asyncio.run(self.actor._publish(sdk, [{'reference':'A'}]*10))
+        sdk.push_data.assert_awaited_once()
+        sdk.charge.assert_not_awaited()
+
+
+class HiringCases(Offline):
+    actor=load('ats-direct-jobs-api')
+
+    def test_remote_flags(self):
+        for location in ('Hybrid / Remote','Non-remote','on-site (remote possible)','Not remote','Remoteville'):
+            self.assertFalse(self.actor._remote(location))
+        self.assertTrue(self.actor._remote('Remote (Europe)'))
+        self.assertFalse(self.actor._remote('Remote','hybrid'))
+
+    def test_companies_unique_proper_case_and_matching(self):
+        jobs=[{'id':'1','title':'Manager'}, {'id':'2','title':'Data Engineer','isRemote':False,'location':'Remote'},
+              {'id':'3','title':'Senior Engineer','isRemote':True},{'id':'3','title':'Senior Engineer','isRemote':True}]
+        with patch.object(self.actor,'get_json', return_value={'jobs':jobs}) as request:
+            rows=self.actor.collect_records({'companies':['ashby:ACorp','ashby:ACorp'],'remoteOnly':True,
+                                             'titleKeywords':['engineer']})
+        request.assert_called_once()
+        self.assertTrue(request.call_args.args[0].endswith('/ACorp'))
+        self.assertEqual([row['job_id'] for row in rows],['3'])
+
+    def test_source_precedence_and_malformed_timestamp(self):
+        with patch.object(self.actor,'get_json', return_value=[{'id':1,'createdAt':'invalid'}]):
+            self.assertEqual(self.actor.fetch_lever('company','now')[0]['published_at'],'')
+        with patch.object(self.actor,'get_json', return_value={'jobs':[{'id':2,'first_published':'first','updated_at':'next'}]}):
+            self.assertEqual(self.actor.fetch_greenhouse('company','now')[0]['published_at'],'first')
+
+    def test_invalid_provider_and_empty_boards(self):
+        for companies in (['badprefix:example'],['https://example.com'],[]):
+            with self.assertRaises(ValueError):
+                self.actor.collect_records({'companies':companies})
+
+
+class TenderCases(Offline):
+    actor=load('eu-ted-procurement-tenders')
+    now=datetime.now(timezone.utc)
+
+    def test_date_and_keyword_filter_uk(self):
+        new={'date':self.now.isoformat(),'id':'1','tender':{'description':'Solar panels'}}
+        old={**new,'date':(self.now-timedelta(days=3)).isoformat(),'id':'2'}
+        unrelated={**new,'tender':{'title':'Office chairs'},'id':'3'}
+        with patch.object(self.actor,'_fetch',side_effect=[{'notices':[]},{'releases':[new,new,old,unrelated]}]):
+            rows=self.actor.collect_records({'daysBack':2,'keyword':'solar'})
+        self.assertEqual([row['publication_number'] for row in rows],['1'])
+
+    def test_ted_pagination_and_list_titles(self):
+        values=[{'publication-number':str(i),'publication-date':self.now.date().isoformat(),
+                 'notice-title':[{'eng':['Roof repair']}]} for i in range(51)]
+        with patch.object(self.actor,'_fetch',side_effect=[{'notices':values[:50]},{'notices':values[50:]}]) as request:
+            rows=self.actor.collect_records({'includeUkFindATender':False,'maxNotices':51})
+        self.assertEqual(len(rows),51)
+        self.assertEqual(rows[0]['title'],'Roof repair')
+        queries=[json.loads(call.args[0].data) for call in request.call_args_list]
+        self.assertEqual([(q['page'],q['limit']) for q in queries],[(1,50),(2,50)])
+
+    def test_missing_portal_is_visible(self):
+        with patch.object(self.actor,'_fetch',side_effect=[OSError(),{'releases':[{'id':'x','date':self.now.isoformat()}]}]):
+            rows=self.actor.collect_records({})
+        self.assertEqual(rows[0]['unavailable_sources'],['EU TED'])
+        with patch.object(self.actor,'_fetch',side_effect=OSError()),self.assertRaises(RuntimeError):
+            self.actor.collect_records({})
+
+    def test_bad_country(self):
+        with self.assertRaises(ValueError):
+            self.actor.collect_records({'countries':['DE']})
+
+if __name__=='__main__':
+    unittest.main()

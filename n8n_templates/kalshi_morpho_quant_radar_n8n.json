@@ -62,13 +62,15 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "=https://api.apify.com/v2/acts/ultrathink-labs~kalshi-lip-intelligence/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~kalshi-lip-intelligence/run-sync-get-dataset-items",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "{\"budgetPerMarketUsd\": 200, \"minDailyPoolUsd\": 20, \"maxMarketsToScan\": 40, \"onlyZeroMakerFee\": true}",
         "options": {
           "timeout": 60000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       }
     },
     {
@@ -274,5 +276,6 @@
     {
       "name": "data-automation"
     }
-  ]
+  ],
+  "active": false
 }

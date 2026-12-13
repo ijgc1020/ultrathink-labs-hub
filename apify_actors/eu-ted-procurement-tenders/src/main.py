@@ -18,7 +18,7 @@ def _pick(obj: Any) -> str:
     if isinstance(obj, str):
         return obj
     if isinstance(obj, list):
-        return str(obj[0]) if obj else ""
+        return _pick(obj[0]) if obj else ""
     if isinstance(obj, dict):
         for k in ("eng", "deu", "fra", "spa"):
             if k in obj:
@@ -28,123 +28,171 @@ def _pick(obj: Any) -> str:
     return str(obj)
 
 
-def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
-    raw_cc = cfg.get("countries") or []
-    if isinstance(raw_cc, str):
-        raw_cc = [c.strip() for c in raw_cc.split(",") if c.strip()]
-    countries = [re.sub(r"[^A-Za-z]", "", str(c)).upper() for c in raw_cc]
-    countries = [c for c in countries if len(c) == 3]
-    keyword = re.sub(r'["\\\r\n;()]', " ", str(cfg.get("keyword") or "")).strip()[:100]
-    include_uk = bool(cfg.get("includeUkFindATender", True))
-    days_back = max(1, min(90, int(cfg.get("daysBack") or 14)))
-    limit = max(1, min(100, int(cfg.get("maxNotices") or 25)))
-    now = datetime.now(timezone.utc)
-    since = (now - timedelta(days=days_back)).strftime("%Y%m%d")
+def _list_notices(data, key):
+    values = data.get(key) if isinstance(data, dict) else None
+    if not isinstance(values, list):
+        raise ValueError('Unexpected portal response.')
+    return [row for row in values if isinstance(row, dict)]
 
-    clauses = [f"publication-date >= {since}"]
+
+def _fetch(req):
+    with urllib.request.urlopen(req, timeout=20) as response:
+        return json.loads(response.read(8_000_000).decode('utf8'))
+
+
+def _recent(stamp, since):
+    try:
+        return datetime.fromisoformat(stamp[:10] if '-' in stamp[:10] else stamp[:8]).date() >= since
+    except (ValueError, TypeError):
+        return False
+
+
+def _ted(clauses, limit, since):
+    fields = ['publication-number', 'notice-title', 'buyer-name', 'buyer-country', 'publication-date',
+              'deadline-receipt-tender-date-lot']
+    rows = {}
+    page_size = min(limit, 50)
+    for page in range(1, 4):
+        query = {'query': ' AND '.join(clauses), 'fields': fields, 'page': page, 'limit': page_size}
+        req = urllib.request.Request('https://api.ted.europa.eu/v3/notices/search',
+                                     data=json.dumps(query).encode(), method='POST',
+                                     headers={'Content-Type':'application/json','Accept':'application/json',
+                                              'User-Agent':'UltrathinkLabs/2.1'})
+        notices = _list_notices(_fetch(req), 'notices')
+        previous = len(rows)
+        for notice in notices:
+            number = _pick(notice.get('publication-number'))
+            stamp = _pick(notice.get('publication-date'))
+            if not number or not _recent(stamp, since):
+                continue
+            xml = (notice.get('links') or {}).get('xml') or {}
+            rows[number] = {
+                'source': 'EU_TED_V3', 'publication_number': number, 'publication_date': stamp,
+                'deadline_date': _pick(notice.get('deadline-receipt-tender-date-lot')),
+                'buyer_country': _pick(notice.get('buyer-country')),
+                'buyer_name': _pick(notice.get('buyer-name')), 'title': _pick(notice.get('notice-title')),
+                'notice_url': f'https://ted.europa.eu/en/notice/-/detail/{number}',
+                'xml_url': (_pick(xml.get('MUL')) if isinstance(xml,dict) else '') or f'https://ted.europa.eu/en/notice/{number}/xml',
+            }
+            if len(rows) >= limit:
+                return list(rows.values())
+        if len(notices) < page_size or len(rows) == previous:
+            break
+    return list(rows.values())
+
+
+def _uk(keyword, limit, since):
+    req = urllib.request.Request('https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages?limit=50',
+                                 headers={'User-Agent':'UltrathinkLabs/2.1','Accept':'application/json'})
+    rows = {}
+    for release in _list_notices(_fetch(req), 'releases'):
+        tender = release.get('tender') or {}
+        stamp = str(release.get('date') or '')
+        identifier = str(release.get('id') or '')
+        title = str(tender.get('title') or '')
+        if not identifier or not _recent(stamp, since):
+            continue
+        if keyword.casefold() not in (title + ' ' + str(tender.get('description') or '')).casefold():
+            continue
+        rows[identifier] = {
+            'source': 'UK_FIND_A_TENDER', 'publication_number': str(release.get('ocid') or identifier),
+            'publication_date': stamp, 'deadline_date': (tender.get('tenderPeriod') or {}).get('endDate') or '',
+            'buyer_country': 'GBR', 'buyer_name': (release.get('buyer') or {}).get('name') or '',
+            'title': title, 'notice_url': f'https://www.find-tender.service.gov.uk/Notice/{identifier}', 'xml_url': '',
+        }
+        if len(rows) >= limit:
+            break
+    return list(rows.values())
+
+
+def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    raw = cfg.get('countries', ['DEU','FRA'])
+    if isinstance(raw, str):
+        raw = raw.split(',')
+    countries = list(dict.fromkeys(str(c).strip().upper() for c in raw if str(c).strip()))
+    if any(not re.fullmatch(r'[A-Z]{3}', c) for c in countries):
+        raise ValueError('Use three-letter country codes such as DEU or FRA.')
+    keyword = re.sub(r'["\\\r\n;()]', ' ', str(cfg.get('keyword') or '')).strip()[:100]
+    days = max(1, min(90, int(cfg.get('daysBack', 14))))
+    limit = max(1, min(100, int(cfg.get('maxNotices', 25))))
+    now = datetime.now(timezone.utc)
+    since = now.date() - timedelta(days=days-1)
+    clauses = [f'publication-date >= {since:%Y%m%d}']
     if countries:
         clauses.append(f"buyer-country IN ({' '.join(countries)})")
     if keyword:
         clauses.append(f'FT~"{keyword}"')
-
-    eu_rows: list[dict[str, Any]] = []
-    uk_rows: list[dict[str, Any]] = []
-
-    try:
-        payload = json.dumps({
-            "query": " AND ".join(clauses),
-            "fields": ["publication-number", "notice-title", "buyer-name", "buyer-country", "publication-date", "deadline-receipt-tender-date-lot"],
-            "page": 1,
-            "limit": min(50, limit),
-        }).encode("utf-8")
-        req = urllib.request.Request(
-            "https://api.ted.europa.eu/v3/notices/search",
-            data=payload,
-            method="POST",
-            headers={"User-Agent": "UltrathinkLabs/2.1", "Content-Type": "application/json", "Accept": "application/json"},
-        )
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            ted = json.loads(resp.read().decode("utf-8"))
-        for n in ted.get("notices") or []:
-            pub_no = n.get("publication-number") or ""
-            eu_rows.append({
-                "source": "EU_TED_V3",
-                "publication_number": pub_no,
-                "publication_date": n.get("publication-date") or "",
-                "deadline_date": _pick(n.get("deadline-receipt-tender-date-lot")),
-                "buyer_country": _pick(n.get("buyer-country")),
-                "buyer_name": _pick(n.get("buyer-name")),
-                "title": _pick(n.get("notice-title")),
-                "notice_url": f"https://ted.europa.eu/en/notice/-/detail/{pub_no}",
-                "xml_url": (n.get("links") or {}).get("xml", {}).get("MUL") or f"https://ted.europa.eu/en/notice/{pub_no}/xml",
-                "scraped_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            })
-    except Exception:
-        pass
-
-    if include_uk:
+    sources = [('EU TED', lambda: _ted(clauses, limit, since))]
+    if cfg.get('includeUkFindATender', True):
+        sources.append(('UK Find a Tender', lambda: _uk(keyword, limit, since)))
+    groups, unavailable = [], []
+    for name, fetch in sources:
         try:
-            uk_req = urllib.request.Request(
-                f"https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages?limit={min(50, limit)}",
-                headers={"User-Agent": "UltrathinkLabs/2.1", "Accept": "application/json"},
-            )
-            with urllib.request.urlopen(uk_req, timeout=18) as resp:
-                uk = json.loads(resp.read().decode("utf-8"))
-            kw_low = keyword.lower()
-            for rel in uk.get("releases") or []:
-                t = rel.get("tender") or {}
-                title = str(t.get("title") or "")
-                desc = str(t.get("description") or "")
-                if kw_low and kw_low not in title.lower() and kw_low not in desc.lower():
-                    continue
-                uk_rows.append({
-                    "source": "UK_FIND_A_TENDER",
-                    "publication_number": rel.get("ocid") or rel.get("id") or "",
-                    "publication_date": rel.get("date") or "",
-                    "deadline_date": (t.get("tenderPeriod") or {}).get("endDate") or "",
-                    "buyer_country": "GBR",
-                    "buyer_name": (rel.get("buyer") or {}).get("name") or "",
-                    "title": title,
-                    "notice_url": f"https://www.find-tender.service.gov.uk/Notice/{rel.get('id', '')}",
-                    "xml_url": "",
-                    "scraped_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                })
-        except Exception:
-            pass
-
-    if eu_rows and uk_rows:
-        merged: list[dict[str, Any]] = []
-        for i in range(max(len(eu_rows), len(uk_rows))):
-            if i < len(eu_rows):
-                merged.append(eu_rows[i])
-            if i < len(uk_rows):
-                merged.append(uk_rows[i])
-        return merged[:limit]
-    return (eu_rows + uk_rows)[:limit]
+            groups.append(fetch())
+        except (OSError, ValueError, TypeError, AttributeError):
+            unavailable.append(name)
+    if not groups:
+        raise RuntimeError('No procurement portal responded with usable data.')
+    if unavailable:
+        print('Partial coverage. Unavailable portals ' + ', '.join(unavailable), file=sys.stderr)
+    output = []
+    for i in range(max(map(len,groups))):
+        for group in groups:
+            if i < len(group):
+                row = group[i]
+                output.append({**row, 'portal': row['source'], 'timestamp_utc': now.isoformat(),
+                               'scraped_utc': now.isoformat(), 'unavailable_sources': unavailable.copy()})
+    return output[:limit]
 
 
-async def main() -> None:
-    from apify import Actor  # type: ignore
+EVENT = 'tender-notice'
+FREE_CAP = 20
+
+
+def _budget(actor, count):
+    remaining = actor.get_charging_manager().calculate_max_event_charge_count_within_limit(EVENT)
+    return count if remaining is None else max(0, min(remaining, count))
+
+
+async def _publish(actor, rows):
+    """Use Apify's budget-aware dataset operation. A failed write must fail the run."""
+    confirmed = 0
+    while confirmed < len(rows):
+        size = _budget(actor, min(25, len(rows) - confirmed))
+        if not size:
+            return confirmed, True
+        batch = rows[confirmed:confirmed + size]
+        result = await actor.push_data(batch, charged_event_name=EVENT)
+        if result.charged_count != size:
+            if not result.event_charge_limit_reached:
+                raise RuntimeError('Unexpected event count. Check pricing and dataset before retrying.')
+            return confirmed + result.charged_count, True
+        confirmed += size
+        if result.event_charge_limit_reached:
+            return confirmed, True
+    return confirmed, False
+
+
+async def run_apify() -> None:
+    from apify import Actor
 
     async with Actor:
         cfg = await Actor.get_input() or {}
-        is_paying = bool(os.environ.get("APIFY_IS_AT_HOME") and os.environ.get("APIFY_USER_IS_PAYING") == "1")
-        rows = collect_records(cfg)
-        if not is_paying and len(rows) > 20:
-            rows = rows[:20]
-        for rec in rows:
-            try:
-                res = await Actor.charge(event_name="tender-notice", count=1)
-                if getattr(res, "event_charge_limit_reached", False):
-                    break
-            except Exception as exc:
-                Actor.log.warning(f"Charge skipped (tender-notice): {exc}")
-            await Actor.push_data(rec)
-        await Actor.set_status_message(f"Done: {len(rows)} EU TED & UK tenders.")
+        if not _budget(Actor, 1):
+            await Actor.set_status_message("Run limit reached before processing any records.")
+            return
+        records = await asyncio.to_thread(collect_records, cfg)
+        paying = os.environ.get("APIFY_USER_IS_PAYING") == "1"
+        capped = FREE_CAP is not None and not paying and len(records) > FREE_CAP
+        if capped:
+            records = records[:FREE_CAP]
+        count, limited = await _publish(Actor, records)
+        suffix = " Run limit reached." if limited else (" Sample limit reached." if capped else "")
+        await Actor.set_status_message(f"Saved {count} records.{suffix}")
 
 
 if __name__ == "__main__":
     if "--local" in sys.argv:
         print(json.dumps(collect_records({"countries": ["DEU"], "maxNotices": 4}), indent=2))
     else:
-        asyncio.run(main())
+        asyncio.run(run_apify())

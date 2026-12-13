@@ -11,7 +11,7 @@
         60
       ],
       "parameters": {
-        "content": "## Shopify Price, Discount & App-Stack Monitor\n- **Schedule:** Daily 08:00 UTC\n- **Actor:** `ultrathink-labs/shopify-store-catalog-intel`\n- **Routing:** >=15% price drops or stockouts trigger merchandising alerts.",
+        "content": "## Storefront review\nA discount of at least 15% or an explicit out-of-stock signal triggers a review. Sitemap-only and incomplete rows stay in the archive.",
         "width": 440,
         "height": 180
       }
@@ -26,9 +26,9 @@
         60
       ],
       "parameters": {
-        "content": "## Production Routing\n- `IF` node (v2 schema) routes `_high_priority === true` to BOTH Executive Alert AND Full CRM Archive (preserving all upstream fields).\n- All HTTP calls include 60s timeouts and valid `JSON.stringify` bodies.",
+        "content": "## Before running\nSelect a saved Apify Authorization header credential on the Actor step. Check costs, schedule and alert destinations. Test the scoring step with pinned sample data before enabling delivery.",
         "width": 460,
-        "height": 160
+        "height": 200
       }
     },
     {
@@ -62,13 +62,15 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "=https://api.apify.com/v2/acts/ultrathink-labs~shopify-store-catalog-intel/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~shopify-store-catalog-intel/run-sync-get-dataset-items",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "{\"storeUrls\": [\"colourpop.com\"], \"maxProductsPerStore\": 30}",
         "options": {
           "timeout": 60000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       }
     },
     {
@@ -81,7 +83,7 @@
         320
       ],
       "parameters": {
-        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = `${r.store_domain}:${r.product_id || r.title}`;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const disc = Number(r.discount_pct || 0);\n  const hi = disc >= 15 || !r.in_stock;\n  out.push({ json: { ...r, _priority_score: hi ? 88 : 40, _high_priority: hi, _alert_line: `Shopify [${r.store_domain}] ${r.title} $${r.price_min_usd} (disc=${disc}%, stock=${r.in_stock})` } });\n}\nreturn out;"
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const { json: row } of $input.all()) {\n  if (!row?.store_domain || !(row.product_id || row.product_url || row.title)) continue;\n  const key = [row.store_domain, row.product_id || row.product_url || row.title].join(':');\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const fallback = row.product_type === 'sitemap_fallback' || row.source === 'sitemap' || Boolean(row.error);\n  const discount = Number(row.discount_pct);\n  const hasDiscount = !fallback && row.discount_pct != null && row.discount_pct !== '' && Number.isFinite(discount) && discount >= 0 && discount <= 100;\n  const inStock = !fallback && typeof row.in_stock === 'boolean' ? row.in_stock : null;\n  const high = inStock === false || (hasDiscount && discount >= 15);\n  const stock = inStock == null ? 'unknown' : inStock ? 'available' : 'unavailable';\n  const detail = hasDiscount ? discount + '% discount' : 'discount unknown';\n  out.push({ json: { ...row, _priority_score: high ? 88 : 40, _high_priority: high,\n    _alert_line: [row.store_domain, row.title || row.product_id || row.product_url, detail, stock].join(' | ') } });\n}\nreturn out;"
       }
     },
     {
@@ -274,5 +276,6 @@
     {
       "name": "data-automation"
     }
-  ]
+  ],
+  "active": false
 }

@@ -4,46 +4,81 @@
     {
       "parameters": {
         "rule": {
-          "interval": [{ "field": "days", "daysInterval": 1 }]
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9
+            }
+          ]
         }
       },
       "id": "ucp-cron-1",
       "name": "Daily 09:00 Schedule",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [220, 300]
+      "position": [
+        220,
+        300
+      ]
     },
     {
       "parameters": {
         "url": "https://api.eurocompliancestudio.com/v1/ucp-compare?a=allbirds.com&b=amazon.com",
-        "options": {}
+        "options": {
+          "timeout": 30000
+        }
       },
       "id": "ucp-http-2",
       "name": "Compare Store vs Competitor (UCP + A2A + llms.txt)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [480, 300]
+      "position": [
+        480,
+        300
+      ]
     },
     {
       "parameters": {
-        "jsCode": "const cmp = $input.first().json.data[0];\nreturn [{ json: {\n  winner: cmp.winner,\n  score_margin: cmp.score_margin,\n  summary: cmp.summary,\n  store_a: cmp.domain_a.domain,\n  score_a: cmp.domain_a.agentic_commerce_score,\n  ucp_a: cmp.domain_a.ucp_valid,\n  a2a_a: cmp.domain_a.has_a2a_agent_card,\n  store_b: cmp.domain_b.domain,\n  score_b: cmp.domain_b.agentic_commerce_score,\n  ucp_b: cmp.domain_b.ucp_valid,\n  battle_card_url: `https://eurocompliancestudio.com/compare?a=${cmp.domain_a.domain}&b=${cmp.domain_b.domain}`,\n  leaderboard_url: 'https://eurocompliancestudio.com/ucp-leaderboard'\n}}];"
+        "jsCode": "const cmp = $input.first()?.json?.data?.[0];\nif (!cmp?.domain_a?.domain || !cmp?.domain_b?.domain || cmp.error ||\n    !Number.isFinite(cmp.domain_a.agentic_commerce_score) ||\n    !Number.isFinite(cmp.domain_b.agentic_commerce_score)) {\n  throw new Error('Comparison incomplete. Check the domains and gateway response.');\n}\nreturn [{ json: {\n  winner: cmp.winner,\n  score_margin: cmp.score_margin,\n  summary: cmp.summary,\n  store_a: cmp.domain_a.domain,\n  score_a: cmp.domain_a.agentic_commerce_score,\n  ucp_a: cmp.domain_a.ucp_valid,\n  a2a_a: cmp.domain_a.has_a2a_agent_card,\n  store_b: cmp.domain_b.domain,\n  score_b: cmp.domain_b.agentic_commerce_score,\n  ucp_b: cmp.domain_b.ucp_valid,\n  battle_card_url: `https://eurocompliancestudio.com/compare?a=${encodeURIComponent(cmp.domain_a.domain)}&b=${encodeURIComponent(cmp.domain_b.domain)}`,\n  leaderboard_url: 'https://eurocompliancestudio.com/ucp-leaderboard'\n}}];"
       },
       "id": "ucp-code-3",
       "name": "Format Battle Card Alert",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [740, 300]
+      "position": [
+        740,
+        300
+      ]
     }
   ],
   "connections": {
     "Daily 09:00 Schedule": {
-      "main": [[{ "node": "Compare Store vs Competitor (UCP + A2A + llms.txt)", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Compare Store vs Competitor (UCP + A2A + llms.txt)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Compare Store vs Competitor (UCP + A2A + llms.txt)": {
-      "main": [[{ "node": "Format Battle Card Alert", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Format Battle Card Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
-  "settings": { "executionOrder": "v1" },
+  "settings": {
+    "executionOrder": "v1"
+  },
   "tags": [
     {
       "name": "google-ucp"
@@ -63,5 +98,6 @@
     {
       "name": "shopify"
     }
-  ]
+  ],
+  "active": false
 }

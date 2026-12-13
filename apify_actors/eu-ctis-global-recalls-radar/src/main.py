@@ -28,10 +28,23 @@ def _clean_odsql(val: str) -> str:
     return re.sub(r'["\\\r\n;]', " ", str(val or "")).strip()[:120]
 
 
+def _gtins(row: dict[str, Any]) -> list[str]:
+    """RappelConso identifiers precede a dollar sign, followed by batch and date fields."""
+    entries = row.get("identification_produits") or row.get("gtin") or []
+    if not isinstance(entries, list):
+        entries = [entries]
+    codes = (str(entry).partition("$")[0].strip() for entry in entries)
+    return list(dict.fromkeys(code for code in codes if re.fullmatch(r"[0-9]{8}|[0-9]{12,14}", code)))
+
+
 def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     mode = str(cfg.get("mode") or "EU_CTIS_TRIALS").upper().strip()
     kw = str(cfg.get("keyword") or "").strip()
-    gtin = re.sub(r"\D", "", str(cfg.get("gtin") or ""))
+    gtin = re.sub(r"[\s-]", "", str(cfg.get("gtin") or ""))
+    if gtin and mode == "GLOBAL_RECALLS" and not re.fullmatch(r"[0-9]{8}|[0-9]{12,14}", gtin):
+        raise ValueError("Use an exact GTIN with 8, 12, 13 or 14 digits. Preserve leading zeros.")
+    if mode not in ("GLOBAL_RECALLS", "EU_CTIS", "EU_CTIS_TRIALS"):
+        raise ValueError("Choose GLOBAL_RECALLS or EU_CTIS_TRIALS.")
     limit = max(1, min(60, int(cfg.get("maxRecords") or 20)))
     now_dt = datetime.now(timezone.utc)
     now = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -70,26 +83,39 @@ def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     out = []
     # 1. France RappelConso (GTIN/EAN)
     try:
-        parts = [f"limit={min(25, limit)}", "order_by=date_publication%20desc"]
+        parts = [f"limit={60 if gtin else min(25, limit)}", "order_by=date_publication%20desc"]
         if gtin:
-            parts.append("where=" + urllib.parse.quote(f'gtin like "%{gtin}%"'))
+            parts.append("where=" + urllib.parse.quote(f'search(identification_produits,"{gtin}")'))
         elif kw:
             parts.append("where=" + urllib.parse.quote(f'search(libelle,"{_clean_odsql(kw)}")'))
         fr = _get("https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/rappelconso-v2-gtin-espaces/records?" + "&".join(parts))
-        for r in fr.get("results") or []:
+        if not isinstance(fr.get("results"), list):
+            raise ValueError("Unexpected RappelConso response.")
+        seen_references = set()
+        for r in fr["results"]:
+            codes = _gtins(r)
+            if gtin and gtin not in codes:
+                continue
+            reference = str(r.get("numero_fiche") or "")
+            if reference and reference in seen_references:
+                continue
+            seen_references.add(reference)
             out.append({
                 "source": "FR_RAPPELCONSO",
-                "reference": r.get("numero_fiche") or "",
-                "title": r.get("libelle") or "",
+                "reference": reference,
+                "title": r.get("libelle") or r.get("modeles_ou_references") or "",
                 "sponsor_or_brand": r.get("marque_produit") or "",
                 "category_or_condition": r.get("categorie_produit") or "",
-                "gtin_or_status": str(r.get("gtin") or ""),
+                "gtin_or_status": gtin or (codes[0] if codes else ""),
+                "gtins": codes,
                 "published_date": r.get("date_publication") or "",
                 "official_url": r.get("lien_vers_la_fiche_rappel") or "",
                 "scraped_utc": now,
             })
-    except Exception:
-        pass
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        if gtin:
+            raise RuntimeError("RappelConso unavailable. The barcode could not be checked.") from exc
+        print("Partial coverage. RappelConso unavailable.", file=sys.stderr)
 
     # 2. US CPSC (rolling 180-day window)
     if not gtin:
@@ -141,31 +167,59 @@ def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
         except Exception:
             pass
 
-    return out[:limit]
+    return [{**row, "timestamp_utc": row["scraped_utc"], "record_id": str(row["reference"]),
+             "entity_or_brand": str(row["sponsor_or_brand"]), "published_or_start": str(row["published_date"]),
+             "details": str(row["category_or_condition"])} for row in out[:limit]]
 
 
-async def main() -> None:
-    from apify import Actor  # type: ignore
+EVENT = 'regulatory-alert'
+FREE_CAP = 20
+
+
+def _budget(actor, count):
+    remaining = actor.get_charging_manager().calculate_max_event_charge_count_within_limit(EVENT)
+    return count if remaining is None else max(0, min(remaining, count))
+
+
+async def _publish(actor, rows):
+    """Use Apify's budget-aware dataset operation. A failed write must fail the run."""
+    confirmed = 0
+    while confirmed < len(rows):
+        size = _budget(actor, min(25, len(rows) - confirmed))
+        if not size:
+            return confirmed, True
+        batch = rows[confirmed:confirmed + size]
+        result = await actor.push_data(batch, charged_event_name=EVENT)
+        if result.charged_count != size:
+            if not result.event_charge_limit_reached:
+                raise RuntimeError('Unexpected event count. Check pricing and dataset before retrying.')
+            return confirmed + result.charged_count, True
+        confirmed += size
+        if result.event_charge_limit_reached:
+            return confirmed, True
+    return confirmed, False
+
+
+async def run_apify() -> None:
+    from apify import Actor
 
     async with Actor:
         cfg = await Actor.get_input() or {}
-        is_paying = bool(os.environ.get("APIFY_IS_AT_HOME") and os.environ.get("APIFY_USER_IS_PAYING") == "1")
-        rows = collect_records(cfg)
-        if not is_paying and len(rows) > 20:
-            rows = rows[:20]
-        for rec in rows:
-            try:
-                res = await Actor.charge(event_name="regulatory-alert", count=1)
-                if getattr(res, "event_charge_limit_reached", False):
-                    break
-            except Exception as exc:
-                Actor.log.warning(f"Charge skipped (regulatory-alert): {exc}")
-            await Actor.push_data(rec)
-        await Actor.set_status_message(f"Done: {len(rows)} regulatory records.")
+        if not _budget(Actor, 1):
+            await Actor.set_status_message("Run limit reached before processing any records.")
+            return
+        records = await asyncio.to_thread(collect_records, cfg)
+        paying = bool(os.environ.get("APIFY_IS_AT_HOME") and os.environ.get("APIFY_USER_IS_PAYING") == "1")
+        capped = FREE_CAP is not None and not paying and len(records) > FREE_CAP
+        if capped:
+            records = records[:FREE_CAP]
+        count, limited = await _publish(Actor, records)
+        suffix = " Run limit reached." if limited else (" Sample limit reached." if capped else "")
+        await Actor.set_status_message(f"Saved {count} records.{suffix}")
 
 
 if __name__ == "__main__":
     if "--local" in sys.argv:
         print(json.dumps(collect_records({"mode": "EU_CTIS_TRIALS", "keyword": "oncology", "maxRecords": 3}), indent=2))
     else:
-        asyncio.run(main())
+        asyncio.run(run_apify())

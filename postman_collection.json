@@ -1,8 +1,8 @@
 {
   "info": {
-    "name": "Ultrathink Labs — EuroCompliance Studio, Google UCP & Global Edge APIs (v3.1)",
+    "name": "EuroCompliance Studio · Gateway requests",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Sub-second pure-HTTP Cloudflare Edge APIs at https://api.eurocompliancestudio.com covering Google UCP (/.well-known/ucp) & A2A audits, Brand-vs-Brand UCP comparisons, EU BFSG/DSGVO/EN 16931/EUDR/CBAM/DPP/GPSR compliance, US/UK 10-digit HTS landed duty calculations, Global GTIN safety recalls, Taiwan TWSE Semiconductor revenue, EU TED v3 tenders, Pan-EU/LATAM KYB, Direct ATS jobs, SEO/GEO llms.txt audits, B2B domain enrichment, and SEC Form 4 cash buys."
+    "description": "Choose one request and inspect its example before sending. Set ULTRATHINK_API_KEY only in a private local environment. Batch validation requires an entitled account. The sample inputs are fictional and the outputs require review."
   },
   "variable": [
     {
@@ -11,7 +11,7 @@
     },
     {
       "key": "ULTRATHINK_API_KEY",
-      "value": "your_ultrathink_api_key"
+      "value": ""
     }
   ],
   "item": [
@@ -34,7 +34,8 @@
             "v1",
             "auth-check"
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -62,7 +63,8 @@
               "value": "https://allbirds.com"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -94,7 +96,8 @@
               "value": "amazon.com"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -116,7 +119,8 @@
             "v1",
             "ucp-leaderboard"
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -144,7 +148,8 @@
               "value": "https://eurocompliancestudio.com"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -180,7 +185,8 @@
               "value": "de"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -228,7 +234,8 @@
               "value": "US"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -264,7 +271,8 @@
               "value": "15"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -300,7 +308,8 @@
               "value": "15"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -332,7 +341,8 @@
               "value": "25"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -372,7 +382,8 @@
               "value": "15"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -408,7 +419,8 @@
               "value": "10"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -436,7 +448,8 @@
               "value": "15"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -464,7 +477,8 @@
               "value": "25"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -496,7 +510,8 @@
               "value": "15"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -528,7 +543,8 @@
               "value": "15"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -558,7 +574,8 @@
             "v1",
             "gpsr-generator"
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -588,7 +605,8 @@
             "v1",
             "cbam-validate"
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -618,7 +636,8 @@
             "v1",
             "dpp-generate"
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -658,7 +677,8 @@
               "value": "20"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -686,7 +706,8 @@
               "value": "stripe.com,apify.com"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -726,7 +747,8 @@
               "value": "15"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -758,7 +780,8 @@
               "value": "us"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -786,7 +809,8 @@
               "value": "https://apify.com,https://stripe.com"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -818,7 +842,8 @@
               "value": "8"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -850,7 +875,8 @@
               "value": "20"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -882,7 +908,8 @@
               "value": "10"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -914,7 +941,8 @@
               "value": "10000"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     },
     {
@@ -946,7 +974,334 @@
               "value": "15"
             }
           ]
-        }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
+      }
+    },
+    {
+      "name": "Preview a WooCommerce integration",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{BASE_URL}}/v1/woo-ucp-pack?url=https%3A%2F%2Fshop.example&name=Sample+merchant",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "woo-ucp-pack"
+          ],
+          "query": [
+            {
+              "key": "url",
+              "value": "https://shop.example"
+            },
+            {
+              "key": "name",
+              "value": "Sample merchant"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
+      }
+    },
+    {
+      "name": "Review crawler attribution options",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{BASE_URL}}/v1/ai-attribution-kit?domain=shop.example",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "ai-attribution-kit"
+          ],
+          "query": [
+            {
+              "key": "domain",
+              "value": "shop.example"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          }
+        ],
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
+      }
+    },
+    {
+      "name": "Review an incomplete XML invoice",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{BASE_URL}}/v1/compliance-validate?mode=einvoice",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "compliance-validate"
+          ],
+          "query": [
+            {
+              "key": "mode",
+              "value": "einvoice"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "text/plain"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "<Invoice><ID>DEMO-001</ID></Invoice>",
+          "options": {
+            "raw": {
+              "language": "xml"
+            }
+          }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
+      }
+    },
+    {
+      "name": "Batch validation (requires entitlement)",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{BASE_URL}}/v1/compliance-batch",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "compliance-batch"
+          ]
+        },
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"mode\": \"einvoice\",\n  \"items\": [\n    \"<Invoice><ID>DEMO-001</ID></Invoice>\"\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Requires a direct key with batch access. This intentionally incomplete input demonstrates validation feedback."
+      }
+    },
+    {
+      "name": "Review Shopify HS codes",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{BASE_URL}}/v1/hts-csv-audit",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "hts-csv-audit"
+          ]
+        },
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "text/plain"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "Handle,Title,Variant SKU,Variant HS Code\ntee,Sample Tee,SKU-2,610910",
+          "options": {
+            "raw": {
+              "language": "text"
+            }
+          }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
+      }
+    },
+    {
+      "name": "Review a sample plot",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{BASE_URL}}/v1/eudr-forest-risk?commodity=coffee",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "eudr-forest-risk"
+          ],
+          "query": [
+            {
+              "key": "commodity",
+              "value": "coffee"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "text/plain"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "ProducerName,ProducerCountry,Area,lat,lon\nSample,CO,2.4,6.244203,-75.581215",
+          "options": {
+            "raw": {
+              "language": "text"
+            }
+          }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
+      }
+    },
+    {
+      "name": "Estimate packaging weights",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{BASE_URL}}/v1/epr-lucid-calc",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "epr-lucid-calc"
+          ]
+        },
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"annualOrders\": 1200,\n  \"paperCardboardGrams\": 65,\n  \"plasticGrams\": 10\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
+      }
+    },
+    {
+      "name": "Draft a sample electronic invoice",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{BASE_URL}}/v1/einvoice-generate",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "einvoice-generate"
+          ]
+        },
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"invoiceNumber\": \"DEMO-001\",\n  \"format\": \"xrechnung\",\n  \"sellerName\": \"Example seller\",\n  \"buyerName\": \"Example buyer\",\n  \"items\": [\n    {\n      \"description\": \"Sample service\",\n      \"unitPrice\": 10,\n      \"qty\": 1\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
+      }
+    },
+    {
+      "name": "Review an unfinished certificate template",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{BASE_URL}}/v1/cpsc-cpc",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "cpsc-cpc"
+          ]
+        },
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{ULTRATHINK_API_KEY}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"productName\": \"Sample product\",\n  \"sku\": \"DEMO-1\",\n  \"ageRange\": \"Unverified\",\n  \"batchCode\": \"Sample\",\n  \"importerName\": \"Example importer\",\n  \"importerAddress\": \"To complete\",\n  \"importerPhoneEmail\": \"To complete\",\n  \"recordsCustodian\": \"To complete\",\n  \"mfgDateLocation\": \"To complete\",\n  \"testDateLocation\": \"Unverified\",\n  \"citations\": [\n    \"To complete after review\"\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
       }
     }
   ]

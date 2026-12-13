@@ -11,7 +11,7 @@
         60
       ],
       "parameters": {
-        "content": "## ArXiv AI Research + GitHub Code Digest\n- **Schedule:** Weekdays 08:00 UTC\n- **Actor:** `ultrathink-labs/arxiv-ai-papers-digest`\n- **Setup:** Set `APIFY_TOKEN`, `ALERT_WEBHOOK_URL`, and `ARCHIVE_WEBHOOK_URL` in n8n environment variables.",
+        "content": "## ArXiv AI Research + GitHub Code Digest\n- **Schedule:** Weekdays 08:00 UTC\n- **Actor:** `ultrathink-labs/arxiv-ai-papers-digest`\n- **Setup:** Choose a saved Header Auth credential and review the archive and alert destinations.",
         "width": 440,
         "height": 180
       }
@@ -26,9 +26,9 @@
         60
       ],
       "parameters": {
-        "content": "## Production Routing\n- `IF` node (v2 schema) routes `_high_priority === true` to BOTH Executive Alert AND Full CRM Archive (preserving all upstream fields).\n- All HTTP calls include 60s timeouts and valid `JSON.stringify` bodies.",
+        "content": "## Before running\nSelect a saved Apify Authorization header credential on the Actor step. Check costs, schedule and alert destinations. Test the scoring step with pinned sample data before enabling delivery.",
         "width": 460,
-        "height": 160
+        "height": 200
       }
     },
     {
@@ -62,13 +62,15 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "=https://api.apify.com/v2/acts/ultrathink-labs~arxiv-ai-papers-digest/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~arxiv-ai-papers-digest/run-sync-get-dataset-items",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "{\"searchQuery\": \"cat:cs.AI OR cat:cs.LG OR cat:cs.CL\", \"onlyWithCodeLinks\": true, \"maxResults\": 15}",
         "options": {
           "timeout": 60000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       }
     },
     {
@@ -274,5 +276,6 @@
     {
       "name": "data-automation"
     }
-  ]
+  ],
+  "active": false
 }

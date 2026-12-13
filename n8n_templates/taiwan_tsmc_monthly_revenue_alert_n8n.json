@@ -62,13 +62,15 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "=https://api.apify.com/v2/acts/ultrathink-labs~taiwan-semiconductor-monthly-revenue/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~taiwan-semiconductor-monthly-revenue/run-sync-get-dataset-items",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "{\"symbols\": [\"2330\", \"2317\", \"2454\", \"2382\", \"6669\", \"2308\"], \"maxRecords\": 20}",
         "options": {
           "timeout": 60000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       }
     },
     {
@@ -274,5 +276,6 @@
     {
       "name": "data-automation"
     }
-  ]
+  ],
+  "active": false
 }

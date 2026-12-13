@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Ultrathink Labs Global Edge Data, Google UCP & EU Compliance API",
-    "version": "3.1.0",
-    "description": "38 sub-second pure-HTTP Cloudflare Edge REST endpoints (37 data, Google UCP/A2A, & EU/US/UK compliance endpoints plus /v1/auth-check) & 36 Remote MCP tools at https://api.eurocompliancestudio.com covering Google UCP (/.well-known/ucp) validation & head-to-head brand comparisons, Top-100 UCP/A2A/llms.txt leaderboard, WooCommerce UCP packs, AI-shopping attribution kits, XRechnung 3.0.2 / Factur-X EN 16931 e-invoice validation & generation, EU EUDR TRACES-NT GeoJSON repair & Copernicus Sentinel-2 deforestation pre-screening, EU CBAM XML, EU ESPR Digital Product Passports, EU GPSR storefront blocks, EU Packaging EPR LUCID/Triman, EU BFSG/DSGVO/DMARC audits & Accessibility Statements, US CPSC CPC certificates, US/UK 10-digit HTS landed duty & Shopify CSV sanitization, Direct ATS Jobs, SEO/GEO audits, Taiwan TWSE Semiconductor Monthly Revenue, EU TED v3 Tenders, Pan-EU/LATAM KYB + VIES VAT, France BODACC, Spain BOE, China ModelScope AI Radar, EU CTIS Clinical Trials, and Global GTIN Product Recalls."
+    "version": "3.2.0",
+    "description": "38 sub-second Cloudflare Edge API endpoints & 36 Remote MCP tools covering EU EN 16931 e-invoicing, EUDR TRACES & Sentinel-2, CBAM, DPP, GPSR, EPR, BFSG/DSGVO, Google UCP/A2A/llms.txt Top-100 benchmarks, US/UK HTS tariffs, global GTIN recalls, and sovereign EU/Asia/US registries."
   },
   "servers": [
     {
@@ -15,16 +15,61 @@
       "ApiKeyAuth": {
         "type": "apiKey",
         "in": "header",
-        "name": "X-API-Key",
-        "description": "Ultrathink Gateway API Key (Pro tier / batch endpoints). RapidAPI subscribers authenticate via RapidAPI proxy headers."
+        "name": "X-API-Key"
+      },
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
       }
     }
   },
   "paths": {
+    "/v1/auth-check": {
+      "get": {
+        "operationId": "checkProAuth",
+        "summary": "Check whether supplied X-API-Key or RapidAPI proxy secret has Pro entitlement",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
     "/v1/ats-jobs": {
       "get": {
         "operationId": "getAtsJobs",
         "summary": "Direct ATS Jobs (Greenhouse, Lever & Ashby)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "companies",
@@ -45,8 +90,7 @@
             "name": "remote_only",
             "in": "query",
             "schema": {
-              "type": "boolean",
-              "default": false
+              "type": "boolean"
             }
           },
           {
@@ -57,18 +101,31 @@
               "default": 20
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/seo-geo-audit": {
       "get": {
         "operationId": "auditSeoGeo",
         "summary": "Technical SEO & llms.txt AI-Search (GEO) Auditor",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "urls",
@@ -86,18 +143,31 @@
               "default": true
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/google-news": {
       "get": {
         "operationId": "getGoogleNews",
         "summary": "Google News Articles & Publishers",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "q",
@@ -139,18 +209,31 @@
               "default": 15
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/enrich-domain": {
       "get": {
         "operationId": "enrichDomain",
         "summary": "B2B Domain Emails, Socials & Tech Stack",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "domains",
@@ -160,18 +243,31 @@
               "default": "apify.com"
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/appstore-reviews": {
       "get": {
         "operationId": "getAppStoreReviews",
         "summary": "Live 2026 Apple App Store Reviews",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "app_ids",
@@ -189,18 +285,31 @@
               "default": "us"
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/podcast-leads": {
       "get": {
         "operationId": "getPodcastLeads",
         "summary": "Podcast Host Booking Emails & RSS Feeds",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "keywords",
@@ -218,18 +327,31 @@
               "default": 6
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/shopify-catalog": {
       "get": {
         "operationId": "getShopifyCatalog",
         "summary": "Shopify Store Products & Installed App Stack",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "stores",
@@ -247,18 +369,31 @@
               "default": 20
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/substack-posts": {
       "get": {
         "operationId": "getSubstackPosts",
         "summary": "Substack Newsletter Archives",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "publications",
@@ -276,18 +411,31 @@
               "default": 10
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/sec-form4-buys": {
       "get": {
         "operationId": "getSecForm4Buys",
         "summary": "SEC EDGAR Form 4 Code-P Executive Cash Buys",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "min_usd",
@@ -305,18 +453,31 @@
               "default": 20
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/biotech-catalysts": {
       "get": {
         "operationId": "getBiotechCatalysts",
         "summary": "US ClinicalTrials.gov Phase-3 Biotech Catalysts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "condition",
@@ -333,18 +494,31 @@
               "default": 15
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/taiwan-monthly-revenue": {
       "get": {
         "operationId": "getTaiwanMonthlyRevenue",
         "summary": "Taiwan TWSE Monthly Revenue (TSMC/Foxconn/AI Supply Chain, English ISO JSON)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "symbols",
@@ -376,18 +550,31 @@
               "default": 25
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/tariff-hts-lookup": {
       "get": {
         "operationId": "lookupTariffHts",
         "summary": "Post-De-Minimis 10-Digit USITC HTS & UK HMRC Tariff + Section 301 Lookup",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "keyword",
@@ -417,25 +604,37 @@
               "default": 15
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/eu-ted-tenders": {
       "get": {
         "operationId": "getEuTedTenders",
         "summary": "EU TED v3 Multi-Country Public Procurement Tenders (27 EU Nations)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "countries",
             "in": "query",
             "schema": {
-              "type": "string",
-              "default": "DEU,FRA"
+              "type": "string"
             }
           },
           {
@@ -461,18 +660,31 @@
               "default": 15
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/eu-kyb-registry": {
       "get": {
         "operationId": "queryEuLatamKyb",
         "summary": "Pan-EU & LATAM KYB Registry (FR INSEE, PL Biala Lista, CZ ARES, NO Brreg, BR CNPJ, GLEIF LEI, EU VIES VAT)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "country",
@@ -520,18 +732,31 @@
               "default": 10
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/france-bodacc-events": {
       "get": {
         "operationId": "getFranceBodaccEvents",
         "summary": "France BODACC Official Corporate Insolvency, M&A & Deregistration Events",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "q",
@@ -562,18 +787,31 @@
               "default": 15
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/spain-boe-gazette": {
       "get": {
         "operationId": "getSpainBoeGazette",
         "summary": "Spain Official State Gazette (BOE) Daily Laws, Grants & Tenders",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "date",
@@ -597,18 +835,31 @@
               "default": 25
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/china-modelscope-radar": {
       "get": {
         "operationId": "getChinaModelScopeRadar",
-        "summary": "China Alibaba ModelScope Open-Weights AI Model Releases (CN -> EN Arbitrage)",
+        "summary": "China Alibaba ModelScope Open-Weights AI Model Releases",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "q",
@@ -633,18 +884,31 @@
               "default": 15
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/eu-ctis-trials": {
       "get": {
         "operationId": "getEuCtisTrials",
         "summary": "EU Clinical Trials Information System (CTIS) Public Trial Search",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "keyword",
@@ -662,18 +926,31 @@
               "default": 15
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/global-recalls": {
       "get": {
         "operationId": "getGlobalProductRecalls",
         "summary": "Global GTIN/EAN Product Safety Recalls (FR RappelConso + US CPSC + EU RASFF)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "q",
@@ -711,18 +988,31 @@
               "default": 15
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/eu-site-compliance": {
       "get": {
         "operationId": "auditEuSiteCompliance",
         "summary": "EU/DACH Multi-Compliance Scanner (BFSG/EAA + DSGVO Google Fonts + Impressum + DMARC/SPF + llms.txt)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "url",
@@ -732,18 +1022,31 @@
               "default": "https://apify.com"
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/compliance-validate": {
       "post": {
         "operationId": "validateCompliancePayload",
-        "summary": "Deterministic EN 16931 XRechnung/Factur-X XML Validator & EU EUDR TRACES GeoJSON Auto-Repairer",
+        "summary": "Deterministic EN 16931 XRechnung/Factur-X XML Validator & EU EUDR TRACES CSV/KML/GeoJSON Auto-Repairer",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "mode",
@@ -758,9 +1061,19 @@
             }
           }
         ],
-        "responses": {
-          "200": {
-            "description": "OK"
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
           }
         }
       }
@@ -768,34 +1081,36 @@
     "/v1/compliance-batch": {
       "post": {
         "operationId": "batchComplianceValidate",
-        "summary": "Pro Batch EN 16931 DATEV Export & EUDR GeoJSON Merger (Up to 25 Files, RapidAPI / Pro API Key Required)",
-        "security": [
-          {
-            "ApiKeyAuth": []
-          }
-        ],
+        "summary": "Pro Batch EN 16931 DATEV Export & EUDR GeoJSON Merger (Up to 25 Files, Pro API Key Required)",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
           },
           "402": {
-            "description": "Pro License Required"
+            "description": "Pro API Key Required"
           }
-        }
-      }
-    },
-    "/v1/auth-check": {
-      "get": {
-        "operationId": "checkAuthEntitlement",
-        "summary": "Verify Ultrathink Gateway Pro API Key Entitlement",
-        "security": [
-          {
-            "ApiKeyAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Returns entitlement validity flag and commercial pricing URL"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
           }
         }
       }
@@ -804,6 +1119,24 @@
       "get": {
         "operationId": "auditUcpCommerce",
         "summary": "Google Universal Commerce Protocol (/.well-known/ucp) Validator, AI Bot Checker & Manifest Generator",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "url",
@@ -813,12 +1146,7 @@
               "default": "https://eurocompliancestudio.com"
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/ucp-leaderboard": {
@@ -827,7 +1155,20 @@
         "summary": "2026 Global Google UCP (/.well-known/ucp), A2A & /llms.txt Adoption Benchmark Dataset (Top 100 Brands)",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
           }
         }
       }
@@ -836,6 +1177,24 @@
       "get": {
         "operationId": "compareDomainsUcp",
         "summary": "Head-to-Head Google UCP, A2A Agent Card, /llms.txt & AI Bot Comparison of Any Two Public Domains",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "a",
@@ -853,18 +1212,31 @@
               "default": "amazon.com"
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/bfsg-statement": {
       "get": {
         "operationId": "generateBfsgAccessibilityStatement",
-        "summary": "Scan a live website and generate a localized EU EAA / German BFSG Accessibility Statement (EN/DE/FR/ES HTML + Markdown)",
+        "summary": "Scan a live website and generate a localized EU EAA / German BFSG Accessibility Statement (EN/DE/FR/ES)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "url",
@@ -879,7 +1251,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "default": "MusterShop GmbH"
+              "default": "Your Company GmbH"
             }
           },
           {
@@ -904,25 +1276,37 @@
               ]
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/import-duty-calc": {
       "get": {
         "operationId": "calculateImportDutyLandedCost",
-        "summary": "Validate 10-Digit HTS (catch Shopify CSV truncation), query live USITC/HMRC rates & calculate US/UK landed duty + Section 301 + MPF",
+        "summary": "Validate 10-Digit HTS (catch Shopify CSV truncation), query live USITC/HMRC rates & calculate landed duty + Section 301 + MPF",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "hts",
             "in": "query",
             "schema": {
-              "type": "string",
-              "default": "8471.30.0100"
+              "type": "string"
             }
           },
           {
@@ -937,7 +1321,7 @@
             "in": "query",
             "schema": {
               "type": "number",
-              "default": 3500
+              "default": 1000
             }
           },
           {
@@ -945,7 +1329,7 @@
             "in": "query",
             "schema": {
               "type": "number",
-              "default": 250
+              "default": 0
             }
           },
           {
@@ -953,7 +1337,7 @@
             "in": "query",
             "schema": {
               "type": "integer",
-              "default": 50
+              "default": 10
             }
           },
           {
@@ -976,18 +1360,31 @@
               ]
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/woo-ucp-pack": {
       "get": {
         "operationId": "generateWooCommerceUcpPack",
-        "summary": "Generate Non-Shopify / WooCommerce /.well-known/ucp Manifest, agents.md, WordPress PHP Router & Nginx Config",
+        "summary": "Generate WooCommerce / Custom Store /.well-known/ucp Manifest, agents.md, WordPress PHP Router & Nginx Config",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "url",
@@ -1013,12 +1410,7 @@
               "default": "woocommerce"
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/gpsr-generator": {
@@ -1027,7 +1419,30 @@
         "summary": "Generate EU GPSR (Reg. 2023/988) Manufacturer & Responsible Person Safety Block in HTML, Shopify Liquid & Markdown",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
           }
         }
       }
@@ -1038,7 +1453,35 @@
         "summary": "Audit & Sanitize Bulk Shopify products_export.csv for 10-Digit HTS Stripped Leading Zeros & 6-Digit Truncations",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
           }
         }
       }
@@ -1047,6 +1490,24 @@
       "post": {
         "operationId": "screenEudrDeforestationRisk",
         "summary": "Live Copernicus Sentinel-2 (2020 Cutoff vs 2026) EUDR Deforestation Pre-Screen, Sovereign GPS Check & TRACES-NT DDS XML Stub",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "commodity",
@@ -1065,9 +1526,19 @@
             }
           }
         ],
-        "responses": {
-          "200": {
-            "description": "OK"
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
           }
         }
       }
@@ -1078,7 +1549,30 @@
         "summary": "EU CBAM Annex I CN-Code Eligibility, Embedded Emissions (tCO2e) Calculator & Quarterly XML Builder",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
           }
         }
       }
@@ -1089,7 +1583,30 @@
         "summary": "EU Digital Product Passport (DPP/ESPR) GS1 Mod-10 GTIN Validator, Digital Link URI & JSON-LD Generator",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
           }
         }
       }
@@ -1100,7 +1617,30 @@
         "summary": "Generate Self-Validated UBL 2.1 XRechnung 3.0.2 or CII Factur-X 1.0 XML (Supports § 19 UStG & FR Art. 293 B)",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
           }
         }
       }
@@ -1109,6 +1649,24 @@
       "get": {
         "operationId": "getAiAttributionKit",
         "summary": "Generate GA4 AI-Shopping Channel Regex, Cloudflare Worker AI-Crawler Logger & Nginx AI-Bot Log Filter",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
         "parameters": [
           {
             "name": "domain",
@@ -1118,12 +1676,7 @@
               "default": "yourstore.com"
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        ]
       }
     },
     "/v1/cpsc-cpc": {
@@ -1132,7 +1685,30 @@
         "summary": "Generate 7-Element US CPSC Children's Product Certificate (16 CFR 1110) & CPSIA Sec. 103 Tracking Label",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
           }
         }
       }
@@ -1143,7 +1719,30 @@
         "summary": "EU Packaging EPR Calculator (Germany VerpackG LUCID & France AGEC/CITEO Triman Annual kg & Fee Estimate)",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
           }
         }
       }

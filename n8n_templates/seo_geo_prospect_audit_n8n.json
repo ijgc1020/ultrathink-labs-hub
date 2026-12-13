@@ -62,13 +62,15 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "=https://api.apify.com/v2/acts/ultrathink-labs~technical-seo-audit-pro/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
+        "url": "https://api.apify.com/v2/acts/ultrathink-labs~technical-seo-audit-pro/run-sync-get-dataset-items",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "{\"urls\": [\"https://apify.com\", \"https://stripe.com\", \"https://linear.app\"], \"checkRobotsAndLlmsTxt\": true}",
         "options": {
           "timeout": 60000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       }
     },
     {
@@ -274,5 +276,6 @@
     {
       "name": "data-automation"
     }
-  ]
+  ],
+  "active": false
 }
