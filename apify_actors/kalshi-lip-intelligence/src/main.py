@@ -1,177 +1,302 @@
-#!/usr/bin/env python3
-"""Apify Actor #1: Kalshi LIP Intelligence (Pure-HTTP, ~128MB RAM, ~$0.0002/run, ~78% PPE margin).
-Runs natively on Apify Cloud (when `apify` SDK is present) OR locally standalone (`--local`).
-"""
+"""Kalshi liquidity programs & order book snapshots."""
 
 from __future__ import annotations
 
 import asyncio
 import json
+import logging
+import math
 import os
+import re
 import sys
 import time
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from typing import Any
 
-KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
+LOG = logging.getLogger(__name__)
 
 
-def get_json(url: str, timeout: int = 15) -> Any:
-    req = urllib.request.Request(url, headers={"User-Agent": "ApifyKalshiLIP/1.0", "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+def amount(value):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (ValueError, TypeError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
 
 
-def score_side(levels_desc: list[tuple[int, float]], target_size: float, df: float) -> tuple[int, float, float, float, float]:
-    """Compute exact Kalshi CFTC LIP Reference Price and TRUE full-book weighted denominator."""
-    if not levels_desc or target_size <= 0:
-        return 0, 0.0, 0.0, 0.0, 0.0
-    total_qty = sum(q for _, q in levels_desc)
-    thresh = target_size * 0.20
-    cum, ref_px, shield, qty_at_ref = 0.0, levels_desc[-1][0], 0.0, 0.0
-    for px, qty in levels_desc:
-        if cum + qty >= thresh:
-            ref_px, shield, qty_at_ref = px, cum, qty
+def setting(cfg, key, default, low, high, *, integer=False):
+    value = amount(cfg.get(key, default))
+    if value is None or not low <= value <= high or (integer and not value.is_integer()):
+        raise ValueError(f"Use a {'whole ' if integer else ''}number between {low} and {high} for {key}.")
+    return int(value) if integer else value
+
+
+def flag(cfg, key, default=True):
+    value = cfg.get(key, default)
+    if not isinstance(value, bool):
+        raise ValueError(f"Use true or false for {key}.")
+    return value
+
+
+def request_text(url, payload=None, timeout=15, agent="UltrathinkLabs/1.1", limit=4_000_000):
+    headers = {"User-Agent": agent, "Accept": "application/json, application/xml, text/html, */*",
+               "Accept-Encoding": "identity"}
+    data = None
+    if payload is not None:
+        data = json.dumps(payload, allow_nan=False).encode()
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(url, data=data, headers=headers)
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        raw = response.read(limit + 1)
+    if len(raw) > limit:
+        raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")
+    return raw.decode("utf-8-sig")
+
+
+def get_json(url, timeout=15):
+    return json.loads(request_text(url, timeout=timeout))
+
+
+KALSHI = "https://external-api.kalshi.com/trade-api/v2"
+MARKET_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,159}")
+LOOKUP_ERRORS = (OSError, RuntimeError, ValueError, TypeError, AttributeError)
+
+
+def score_side(levels_desc, target_size, df):
+    """Legacy research model with a 20% cumulative reference and per-cent decay."""
+    total = sum(q for _, q in levels_desc)
+    if not levels_desc or target_size <= 0 or total < target_size * 0.20:
+        return 0, 0.0, 0.0, 0.0, total
+    better = 0.0
+    for ref, current in levels_desc:
+        if better + current >= target_size * 0.20:
+            score = sum(size * df ** max(0, round(ref - price, 6)) for price, size in levels_desc)
+            return ref, better, better + current, score, total
+        better += current
+    return 0, 0.0, 0.0, 0.0, total
+
+
+def levels(book, field):
+    raw = book.get(field)
+    if raw is None and field in book:
+        return []
+    if not isinstance(raw, list):
+        raise ValueError("Order book did not include the requested side.")
+    collapsed = {}
+    for pair in raw:
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+            raise ValueError("Malformed book level.")
+        px, qty = map(amount, pair)
+        if px is None or not 0 < px < 1 or qty is None or not 0 < qty < 1e15:
+            raise ValueError("Unusable book price or quantity.")
+        cents = round(px * 100, 6)
+        collapsed[cents] = collapsed.get(cents, 0) + qty
+    return sorted(collapsed.items(), reverse=True)
+
+
+def program_data(program, now):
+    if not isinstance(program, dict) or program.get("incentive_type") != "liquidity" or program.get("paid_out"):
+        return None
+    ticker = str(program.get("market_ticker") or "")
+    series = str(program.get("series_ticker") or "")
+    if not MARKET_RE.fullmatch(ticker) or (series and not MARKET_RE.fullmatch(series)):
+        return None
+    reward = amount(program.get("period_reward"))
+    target = amount(program.get("target_size_fp") or program.get("target_size"))
+    discount = amount(program.get("discount_factor_bps"))
+    if (not reward or not 0 < reward <= 2**63 or not reward.is_integer()
+            or not target or not 0.01 <= target < 1e15 or discount is None or not 0 <= discount <= 10000):
+        return None
+    try:
+        start, end = (datetime.fromisoformat(str(program[k]).replace("Z", "+00:00"))
+                      for k in ("start_date", "end_date"))
+    except (KeyError, ValueError):
+        return None
+    if not start.tzinfo or not end.tzinfo:
+        return None
+    if not start <= now < end:
+        return None
+    hours = (end - now).total_seconds() / 3600
+    if hours < 12:
+        return None
+    daily = (reward / 10_000) * 86400 / (end - start).total_seconds()
+    cap = amount(program.get("max_reward_per_account"))
+    return {
+        "ticker": ticker, "series": series, "program_id": str(program.get("id") or ""),
+        "daily_pool_usd": daily, "hours_remaining": round(hours, 2),
+        "period_reward_usd": reward / 10_000, "end_date": end.isoformat(),
+        "target_size": target, "discount_factor": discount / 10_000,
+        "account_cap_period_usd": cap / 10_000 if cap is not None else None,
+    }
+
+
+def discover(now, minimum, page_limit):
+    by_market, cursors, cursor = {}, set(), None
+    for _ in range(page_limit):
+        params = {"status": "active", "limit": 200}
+        if cursor:
+            params["cursor"] = cursor
+        data = get_json(KALSHI + "/incentive_programs?" + urllib.parse.urlencode(params))
+        if not isinstance(data, dict) or not isinstance(data.get("incentive_programs"), list):
+            raise RuntimeError("Kalshi did not return a program list.")
+        batch = data["incentive_programs"]
+        if any(not isinstance(program, dict) or not isinstance(program.get("incentive_type"), str)
+               for program in batch):
+            raise RuntimeError("The program list contains unidentified rows. Retry later.")
+        for program in batch:
+            record = program_data(program, now)
+            if record and record["daily_pool_usd"] >= minimum:
+                ticker = record["ticker"]
+                if ticker not in by_market or record["daily_pool_usd"] > by_market[ticker]["daily_pool_usd"]:
+                    by_market[ticker] = record
+        cursor = data.get("next_cursor")
+        if not cursor:
             break
-        cum += qty
-    # Full-book weighted denominator (NEVER capped at target_size!)
-    q_sum = 0.0
-    for px, qty in levels_desc:
-        ticks_worse = max(0, ref_px - px)
-        w = 1.0 if ticks_worse == 0 else (df ** ticks_worse)
-        if w >= 1e-6:
-            q_sum += qty * w
-    return ref_px, shield, shield + qty_at_ref, q_sum, total_qty
+        if not isinstance(cursor, str) or cursor in cursors or not data["incentive_programs"]:
+            raise RuntimeError("The Kalshi program cursor stopped advancing.")
+        cursors.add(cursor)
+        time.sleep(0.12)
+    if cursor:
+        LOG.warning("Program page limit reached. The result covers a subset of active programs.")
+    return sorted(by_market.values(), key=lambda p: (-p["daily_pool_usd"], p["ticker"])), bool(cursor)
 
 
-def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
-    budget = float(cfg.get("budgetPerMarketUsd", 200.0))
-    min_pool = float(cfg.get("minDailyPoolUsd", 20.0))
-    max_scan = int(cfg.get("maxMarketsToScan", 40))
-    zero_only = bool(cfg.get("onlyZeroMakerFee", True))
-    now_utc = datetime.now(timezone.utc)
+def estimate_sides(row, book, budget):
+    bids = levels(book, "yes_dollars"), levels(book, "no_dollars")
+    if not all(bids):
+        return []
+    spread = round(100 - bids[0][0][0] - bids[1][0][0], 6)
+    if not 1 <= spread <= 10:
+        return []
+    target = row["target_size"]
+    sides = []
+    for label, side in zip(("YES", "NO"), bids):
+        price, ahead, queue, weight, total = score_side(side, target, row["discount_factor"])
+        if total < target or weight <= 0:
+            return []
+        if not 8 <= price <= 85:
+            continue
+        size = min(2 * target, budget * 100 / price)
+        cost = size * price / 100
+        estimate = row["daily_pool_usd"] * 0.50 * size / (weight + size)
+        sides.append({
+            "side": label, "reference_price_cents": price, "book_spread_cents": spread,
+            "shield_strictly_better_contracts": round(ahead, 2), "queue_ahead_total_contracts": round(queue, 2),
+            "full_book_side_q": round(weight, 4), "daily_pool_usd": round(row["daily_pool_usd"], 4),
+            "collateral_usd": round(cost, 2), "contracts_quoted": round(size, 2),
+            "est_gross_daily_usd": round(estimate, 4),
+            "est_daily_roi_pct": round(100 * estimate / cost, 4) if cost else None,
+        })
+    return sorted(sides, key=lambda side: -side["est_daily_roi_pct"])
 
-    progs, cursor = [], ""
-    for _ in range(15):
-        u = f"{KALSHI}/incentive_programs?status=active&limit=200" + (f"&cursor={cursor}" if cursor else "")
-        d = get_json(u)
-        batch = d.get("incentive_programs") or []
-        progs.extend(batch)
-        cursor = d.get("next_cursor") or ""
-        if not cursor or not batch:
+
+def collect_records(cfg):
+    budget = setting(cfg, "budgetPerMarketUsd", 200, 10, 1e9)
+    minimum = setting(cfg, "minDailyPoolUsd", 20, 0, 1e9)
+    limit = setting(cfg, "maxMarketsToScan", 60, 1, 300, integer=True)
+    pages = setting(cfg, "maxProgramPages", 15, 1, 30, integer=True)
+    no_maker = flag(cfg, "onlyZeroMakerFee")
+    now = datetime.now(timezone.utc)
+    candidates, capped = discover(now, minimum, pages)
+    series_count, fees = {}, {}
+    results, scanned, failed = [], 0, 0
+    for row in candidates:
+        if scanned >= limit:
             break
-
-    cands = []
-    for p in progs:
-        if p.get("incentive_type") != "liquidity":
+        series = row["series"]
+        group = series or row["ticker"]
+        if series_count.get(group, 0) >= 2:
             continue
-        rew = float(p.get("period_reward") or 0) / 10_000.0
-        t0 = datetime.fromisoformat(p["start_date"].replace("Z", "+00:00"))
-        t1 = datetime.fromisoformat(p["end_date"].replace("Z", "+00:00"))
-        days = max(0.25, (t1 - t0).total_seconds() / 86400.0)
-        hrs_left = (t1 - now_utc).total_seconds() / 3600.0
-        daily = rew / days
-        if daily >= min_pool and hrs_left >= 12.0:
-            cands.append({
-                "ticker": p["market_ticker"],
-                "series": p.get("series_ticker") or "",
-                "daily_pool_usd": daily,
-                "hrs_left": round(hrs_left, 1),
-                "target_size": float(p.get("target_size_fp") or p.get("target_size") or 1000.0),
-                "discount_factor": int(p.get("discount_factor_bps") or 5000) / 10_000.0,
-            })
-    cands.sort(key=lambda x: x["daily_pool_usd"], reverse=True)
-
-    seen_s: dict[str, int] = {}
-    probe = []
-    for c in cands:
-        if seen_s.get(c["series"], 0) >= 2:
-            continue
-        seen_s[c["series"]] = seen_s.get(c["series"], 0) + 1
-        probe.append(c)
-        if len(probe) >= max_scan:
-            break
-
-    fee_cache: dict[str, str] = {}
-    out = []
-    for row in probe:
-        time.sleep(0.04)
-        try:
-            bk = get_json(f"{KALSHI}/markets/{row['ticker']}/orderbook", timeout=10).get("orderbook_fp") or {}
-        except Exception:
-            continue
-        yb = sorted([(round(float(p) * 100), float(q)) for p, q in (bk.get("yes_dollars") or [])], reverse=True)
-        nb = sorted([(round(float(p) * 100), float(q)) for p, q in (bk.get("no_dollars") or [])], reverse=True)
-        if not yb or not nb:
-            continue
-        spr = (100 - nb[0][0]) - yb[0][0]
-        if not (1 <= spr <= 10):
-            continue
-        ry, sy, qhy, qy, ty = score_side(yb, row["target_size"], row["discount_factor"])
-        rn, sn, qhn, qn, tn = score_side(nb, row["target_size"], row["discount_factor"])
-        if ty < row["target_size"] or tn < row["target_size"] or qy <= 0 or qn <= 0:
-            continue
-        s = row["series"]
-        if s not in fee_cache:
+        series_count[group] = series_count.get(group, 0) + 1
+        scanned += 1
+        if series not in fees:
             try:
-                fee_cache[s] = (get_json(f"{KALSHI}/series/{s}", timeout=8).get("series") or {}).get("fee_type") or "unknown"
-            except Exception:
-                fee_cache[s] = "unknown"
-        if zero_only and fee_cache[s] == "quadratic_with_maker_fees":
+                if not series:
+                    raise ValueError("Series unavailable.")
+                time.sleep(0.12)
+                info = get_json(KALSHI + "/series/" + series, timeout=8)["series"]
+                fees[series] = str(info.get("fee_type") or "unknown")
+            except LOOKUP_ERRORS + (KeyError,):
+                fees[series] = "unknown"
+        fee = fees[series]
+        if no_maker and fee != "quadratic":
+            if fee == "unknown":
+                failed += 1
             continue
-        for side, rpx, sh, qh, qs in (("YES", ry, sy, qhy, qy), ("NO", rn, sn, qhn, qn)):
-            if not (8 <= rpx <= 85):
-                continue
-            cts = min(row["target_size"] * 2.0, budget / (rpx / 100.0))
-            col = cts * (rpx / 100.0)
-            est = (row["daily_pool_usd"] * 0.50) * (cts / (qs + cts))
-            out.append({
-                "timestamp_utc": now_utc.isoformat(),
-                "ticker": row["ticker"],
-                "series": s,
-                "fee_type": fee_cache[s],
-                "side": side,
-                "reference_price_cents": rpx,
-                "book_spread_cents": spr,
-                "shield_strictly_better_contracts": round(sh, 1),
-                "queue_ahead_total_contracts": round(qh, 1),
-                "full_book_side_q": round(qs, 1),
-                "daily_pool_usd": round(row["daily_pool_usd"], 2),
-                "hours_remaining": row["hrs_left"],
-                "collateral_usd": round(col, 2),
-                "contracts_quoted": round(cts, 1),
-                "est_gross_daily_usd": round(est, 2),
-                "est_daily_roi_pct": round(est / col * 100.0, 2) if col else 0.0,
-            })
-    out.sort(key=lambda x: x["est_daily_roi_pct"], reverse=True)
-    return out
+        time.sleep(0.12)
+        try:
+            data = get_json(KALSHI+"/markets/"+row["ticker"]+"/orderbook", timeout=10)
+            sides = estimate_sides(row, data.get("orderbook_fp"), budget)
+        except LOOKUP_ERRORS:
+            failed += 1
+            continue
+        if sides:
+            results.append({**row, **sides[0], "sides": sides, "fee_type": fee,
+                            "timestamp_utc": now.isoformat(), "program_pages_capped": capped,
+                            "model": "sampled_book_20pct_reference_per_cent_decay"})
+    if failed:
+        LOG.warning("Incomplete fee or book data for %d of %d candidate markets.", failed, scanned)
+        if not results:
+            raise RuntimeError("Incomplete source coverage. Retry before concluding no markets qualified.")
+    for row in results:
+        row.update(markets_scanned=scanned, unavailable_markets=failed)
+    return sorted(results, key=lambda row: (-row["est_daily_roi_pct"], row["ticker"]))
+
+
+EVENT = 'lip-market'
+FREE_CAP = 15
+
+
+def _budget(actor, count):
+    remaining = actor.get_charging_manager().calculate_max_event_charge_count_within_limit(EVENT)
+    return count if remaining is None else max(0, min(remaining, count))
+
+
+async def _publish(actor, rows):
+    """Use Apify's budget-aware dataset operation. A failed write must fail the run."""
+    confirmed = 0
+    while confirmed < len(rows):
+        size = _budget(actor, min(25, len(rows) - confirmed))
+        if not size:
+            return confirmed, True
+        batch = rows[confirmed:confirmed + size]
+        result = await actor.push_data(batch, charged_event_name=EVENT)
+        if result.charged_count != size:
+            if not result.event_charge_limit_reached:
+                raise RuntimeError('Unexpected event count. Check pricing and dataset before retrying.')
+            return confirmed + result.charged_count, True
+        confirmed += size
+        if result.event_charge_limit_reached:
+            return confirmed, True
+    return confirmed, False
 
 
 async def run_apify() -> None:
-    from apify import Actor  # type: ignore
+    from apify import Actor
 
     async with Actor:
         cfg = await Actor.get_input() or {}
-        is_paying = os.environ.get("APIFY_USER_IS_PAYING") == "1"
-        records = collect_records(cfg)
-        if not is_paying and len(records) > 15:
-            records = records[:15]
-        for rec in records:
-            await Actor.push_data(rec)
-            try:
-                res = await Actor.charge(event_name="lip-market", count=1)
-                if getattr(res, "event_charge_limit_reached", False):
-                    break
-            except Exception:
-                pass
-        await Actor.set_status_message(f"Scored {len(records)} zero-maker-fee Kalshi LIP markets.")
+        if not _budget(Actor, 1):
+            await Actor.set_status_message("Run limit reached before processing any records.")
+            return
+        records = await asyncio.to_thread(collect_records, cfg)
+        paying = os.environ.get("APIFY_USER_IS_PAYING") == "1"
+        capped = FREE_CAP is not None and not paying and len(records) > FREE_CAP
+        if capped:
+            records = records[:FREE_CAP]
+        count, limited = await _publish(Actor, records)
+        suffix = " Run limit reached." if limited else (" Sample limit reached." if capped else "")
+        await Actor.set_status_message(f"Saved {count} records.{suffix}")
 
 
 def main() -> None:
     if "--local" in sys.argv or not os.environ.get("APIFY_IS_AT_HOME"):
-        recs = collect_records({"maxMarketsToScan": 25})
-        print(json.dumps({"actor": "kalshi-lip-intelligence", "count": len(recs), "top3": recs[:3]}, indent=2))
+        rows = collect_records({})
+        print(json.dumps({"actor": "kalshi-lip-intelligence", "count": len(rows), "top3": rows[:3]}, indent=2, allow_nan=False))
     else:
         asyncio.run(run_apify())
 

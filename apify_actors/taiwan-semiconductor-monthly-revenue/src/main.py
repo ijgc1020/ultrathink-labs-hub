@@ -1,15 +1,58 @@
-#!/usr/bin/env python3
-"""Taiwan TWSE Semiconductor & AI Supply-Chain Monthly Revenue API (Pure HTTP, 128 MB)."""
+"""Taiwan TWSE monthly revenue by company & sector."""
+
 from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import os
+import re
 import sys
+import time
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from typing import Any
+
+LOG = logging.getLogger(__name__)
+
+
+def amount(value):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (ValueError, TypeError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def setting(cfg, key, default, low, high, *, integer=False):
+    value = amount(cfg.get(key, default))
+    if value is None or not low <= value <= high or (integer and not value.is_integer()):
+        raise ValueError(f"Use a {'whole ' if integer else ''}number between {low} and {high} for {key}.")
+    return int(value) if integer else value
+
+
+def request_text(url, payload=None, timeout=15, agent="UltrathinkLabs/1.1", limit=4_000_000):
+    headers = {"User-Agent": agent, "Accept": "application/json, application/xml, text/html, */*",
+               "Accept-Encoding": "identity"}
+    data = None
+    if payload is not None:
+        data = json.dumps(payload, allow_nan=False).encode()
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(url, data=data, headers=headers)
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        raw = response.read(limit + 1)
+    if len(raw) > limit:
+        raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")
+    return raw.decode("utf-8-sig")
+
+
+def get_json(url, timeout=15):
+    return json.loads(request_text(url, timeout=timeout))
+
 
 TWSE_URL = "https://openapi.twse.com.tw/v1/opendata/t187ap05_L"
 IND_MAP = {
@@ -33,88 +76,154 @@ SYM_EN = {
 }
 
 
-def _to_num(v: Any) -> float:
-    try:
-        n = float(str(v or "").replace(",", "").strip())
-        return n if math.isfinite(n) else 0.0
-    except Exception:
-        return 0.0
+def _to_num(value):
+    if value is None or isinstance(value, bool):
+        return None
+    text = str(value).strip().removesuffix("%")
+    if "," in text and not re.fullmatch(r"[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?", text):
+        return None
+    return amount(text.replace(",", ""))
 
 
-def _roc_to_iso(roc_ym: str) -> str:
-    s = str(roc_ym or "").strip()
-    if len(s) >= 4 and s[:-2].isdigit() and s[-2:].isdigit():
-        return f"{int(s[:-2]) + 1911}-{s[-2:]}"
-    return s
+def _pct(value):
+    number = _to_num(value)
+    return round(number, 2) if number is not None else None
 
 
-def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
-    raw_syms = cfg.get("symbols") or []
-    if isinstance(raw_syms, str):
-        raw_syms = [s.strip() for s in raw_syms.split(",") if s.strip()]
-    syms = {str(s).strip() for s in raw_syms if str(s).strip()}
-    ind_filter = str(cfg.get("industryFilter") or cfg.get("industry") or "").lower().strip()
-    limit = max(1, min(200, int(cfg.get("maxRecords") or 50)))
-    req = urllib.request.Request(TWSE_URL, headers={"User-Agent": "UltrathinkLabs/2.1", "Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            raw = json.loads(resp.read().decode("utf-8"))
-    except Exception:
-        return []
-    if not isinstance(raw, list):
-        return []
-    rows: list[dict[str, Any]] = []
-    for item in raw:
-        if not isinstance(item, dict):
+def _roc_to_iso(roc_ym):
+    text = str(roc_ym).strip()
+    match = (re.fullmatch(r"(\d{2,4})[/-](\d{1,2})", text)
+             or re.fullmatch(r"(\d{2,4})(\d{2})", text))
+    if not match:
+        return None
+    year, month = map(int, match.groups())
+    if not 1 <= month <= 12 or not year:
+        return None
+    year = year + 1911 if year < 1000 else year
+    return f"{year:04d}-{month:02d}" if 1912 <= year <= 2200 else None
+
+
+def parse_symbols(value):
+    if isinstance(value, str):
+        value = value.split(",") if value.strip() else []
+    if not isinstance(value, list):
+        raise ValueError("Use a list of TWSE stock codes.")
+    codes = set()
+    for item in value:
+        code = str(item).strip().upper().removesuffix(".TW")
+        if not re.fullmatch(r"\d{4,6}[A-Z]?", code):
+            raise ValueError("Use TWSE stock codes such as 2330 or 2330.TW.")
+        codes.add(code)
+    return codes
+
+
+def revenue_row(item, code, period, now):
+    industry = str(item.get("產業別") or "").strip()
+    name = str(item.get("公司名稱") or "").strip()
+    return {
+        "timestamp_utc": now, "scraped_utc": now, "source_url": TWSE_URL,
+        "ticker": f"{code}.TW", "company_code": code, "period_iso": period,
+        "company_name_en": SYM_EN.get(code) or name, "company_name_zh": name,
+        "industry_en": IND_MAP.get(industry, industry), "industry_zh": industry,
+        "monthly_revenue_twd_thousands": _to_num(item.get("營業收入-當月營收")),
+        "prior_month_twd_thousands": _to_num(item.get("營業收入-上月營收")),
+        "prior_year_month_twd_thousands": _to_num(item.get("營業收入-去年當月營收")),
+        "mom_change_pct": _pct(item.get("營業收入-上月比較增減(%)")),
+        "yoy_change_pct": _pct(item.get("營業收入-去年同月增減(%)")),
+        "ytd_revenue_twd_thousands": _to_num(item.get("累計營業收入-當月累計營收")),
+        "ytd_change_pct": _pct(item.get("累計營業收入-前期比較增減(%)")),
+        "note_zh": str(item.get("備註") or "").strip(),
+    }
+
+
+def collect_records(cfg):
+    symbols = parse_symbols(cfg.get("symbols", ["2330", "2317", "2454", "2382", "6669"]))
+    industry = str(cfg.get("industryFilter") or cfg.get("industry") or "").strip().casefold()
+    limit = setting(cfg, "maxRecords", 50, 1, 500, integer=True)
+    data = get_json(TWSE_URL, timeout=20)
+    if not isinstance(data, list) or not data:
+        raise RuntimeError("TWSE did not return a company table. Retry later.")
+    observed = datetime.now(timezone.utc).isoformat()
+    rows = {}
+    usable = 0
+    for item in data:
+        if not isinstance(item, dict) or "營業收入-當月營收" not in item:
             continue
         code = str(item.get("公司代號") or "").strip()
-        if syms and code not in syms:
+        period = _roc_to_iso(item.get("資料年月"))
+        if not re.fullmatch(r"[0-9]{4,6}[A-Za-z]?", code) or not period:
             continue
-        ind_zh = str(item.get("產業別") or "").strip()
-        ind_en = IND_MAP.get(ind_zh, ind_zh)
-        if ind_filter and ind_filter not in ind_en.lower() and ind_filter not in ind_zh.lower():
+        usable += 1
+        if symbols and code not in symbols:
             continue
-        rows.append({
-            "ticker": f"{code}.TW",
-            "company_code": code,
-            "company_name_en": SYM_EN.get(code) or f"{item.get('公司名稱') or code} ({code}.TW)",
-            "company_name_zh": item.get("公司名稱") or "",
-            "industry_en": ind_en,
-            "industry_zh": ind_zh,
-            "period_iso": _roc_to_iso(str(item.get("資料年月") or "")),
-            "monthly_revenue_twd_thousands": _to_num(item.get("營業收入-當月營收")),
-            "prior_month_twd_thousands": _to_num(item.get("營業收入-上月營收")),
-            "mom_change_pct": round(_to_num(item.get("營業收入-上月比較增減(%)")), 2),
-            "yoy_change_pct": round(_to_num(item.get("營業收入-去年同月增減(%)")), 2),
-            "ytd_revenue_twd_thousands": _to_num(item.get("累計營業收入-當月累計營收")),
-            "scraped_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        })
-    rows.sort(key=lambda r: r["monthly_revenue_twd_thousands"], reverse=True)
-    return rows[:limit]
+        row = revenue_row(item, code, period, observed)
+        if industry and not any(industry in row[field].casefold() for field in ("industry_zh", "industry_en")):
+            continue
+        key = (code, period)
+        if key in rows and rows[key] != row:
+            raise RuntimeError("TWSE supplied conflicting figures for a single company month.")
+        rows[key] = row
+    if not usable:
+        raise RuntimeError("TWSE table had no recognizable company months.")
+    if usable < len(data):
+        LOG.warning("Skipped %d incomplete TWSE records.", len(data) - usable)
+    field = "monthly_revenue_twd_thousands"
+    return sorted(rows.values(), key=lambda r: (r[field] is None, -(r[field] or 0), r["company_code"]))[:limit]
 
 
-async def main() -> None:
-    from apify import Actor  # type: ignore
+EVENT = 'revenue-record'
+FREE_CAP = 20
+
+
+def _budget(actor, count):
+    remaining = actor.get_charging_manager().calculate_max_event_charge_count_within_limit(EVENT)
+    return count if remaining is None else max(0, min(remaining, count))
+
+
+async def _publish(actor, rows):
+    """Use Apify's budget-aware dataset operation. A failed write must fail the run."""
+    confirmed = 0
+    while confirmed < len(rows):
+        size = _budget(actor, min(25, len(rows) - confirmed))
+        if not size:
+            return confirmed, True
+        batch = rows[confirmed:confirmed + size]
+        result = await actor.push_data(batch, charged_event_name=EVENT)
+        if result.charged_count != size:
+            if not result.event_charge_limit_reached:
+                raise RuntimeError('Unexpected event count. Check pricing and dataset before retrying.')
+            return confirmed + result.charged_count, True
+        confirmed += size
+        if result.event_charge_limit_reached:
+            return confirmed, True
+    return confirmed, False
+
+
+async def run_apify() -> None:
+    from apify import Actor
 
     async with Actor:
         cfg = await Actor.get_input() or {}
-        is_paying = bool(os.environ.get("APIFY_IS_AT_HOME") and os.environ.get("APIFY_USER_IS_PAYING") == "1")
-        rows = collect_records(cfg)
-        if not is_paying and len(rows) > 20:
-            rows = rows[:20]
-        for rec in rows:
-            try:
-                res = await Actor.charge(event_name="revenue-record", count=1)
-                if getattr(res, "event_charge_limit_reached", False):
-                    break
-            except Exception as exc:
-                Actor.log.warning(f"Charge skipped (revenue-record): {exc}")
-            await Actor.push_data(rec)
-        await Actor.set_status_message(f"Done: {len(rows)} Taiwan TWSE monthly revenue records.")
+        if not _budget(Actor, 1):
+            await Actor.set_status_message("Run limit reached before processing any records.")
+            return
+        records = await asyncio.to_thread(collect_records, cfg)
+        paying = os.environ.get("APIFY_USER_IS_PAYING") == "1"
+        capped = FREE_CAP is not None and not paying and len(records) > FREE_CAP
+        if capped:
+            records = records[:FREE_CAP]
+        count, limited = await _publish(Actor, records)
+        suffix = " Run limit reached." if limited else (" Sample limit reached." if capped else "")
+        await Actor.set_status_message(f"Saved {count} records.{suffix}")
+
+
+def main() -> None:
+    if "--local" in sys.argv or not os.environ.get("APIFY_IS_AT_HOME"):
+        rows = collect_records({})
+        print(json.dumps({"actor": "taiwan-semiconductor-monthly-revenue", "count": len(rows), "top3": rows[:3]}, indent=2, allow_nan=False))
+    else:
+        asyncio.run(run_apify())
 
 
 if __name__ == "__main__":
-    if "--local" in sys.argv:
-        print(json.dumps(collect_records({"symbols": ["2330", "2317", "2454"], "maxRecords": 5}), indent=2, ensure_ascii=False))
-    else:
-        asyncio.run(main())
+    main()

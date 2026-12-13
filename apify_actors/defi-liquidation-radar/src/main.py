@@ -1,118 +1,245 @@
-#!/usr/bin/env python3
-"""Apify Actor #2: Cross-Chain DeFi Liquidation Radar (Pure-HTTP, ~128MB RAM, ~$0.0002/run, ~78% PPE margin).
-Aggregates live Morpho Blue danger positions across Base, Arbitrum, Monad, HyperEVM, Arc, Robinhood
-plus live HyperLend (HyperEVM) 8%-20% liquidation bonus reserves.
-"""
+"""Morpho Blue position health & collateral snapshots."""
 
 from __future__ import annotations
 
 import asyncio
 import json
+import logging
+import math
 import os
+import re
 import sys
+import time
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from typing import Any
 
+LOG = logging.getLogger(__name__)
 
-def post_json(url: str, payload: dict[str, Any] | None = None, timeout: int = 20) -> Any:
-    data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    headers = {"User-Agent": "ApifyDeFiLiqRadar/1.0", "Accept": "application/json"}
-    if data is not None:
+
+def amount(value):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (ValueError, TypeError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def setting(cfg, key, default, low, high, *, integer=False):
+    value = amount(cfg.get(key, default))
+    if value is None or not low <= value <= high or (integer and not value.is_integer()):
+        raise ValueError(f"Use a {'whole ' if integer else ''}number between {low} and {high} for {key}.")
+    return int(value) if integer else value
+
+
+def flag(cfg, key, default=True):
+    value = cfg.get(key, default)
+    if not isinstance(value, bool):
+        raise ValueError(f"Use true or false for {key}.")
+    return value
+
+
+def request_text(url, payload=None, timeout=15, agent="UltrathinkLabs/1.1", limit=4_000_000):
+    headers = {"User-Agent": agent, "Accept": "application/json, application/xml, text/html, */*",
+               "Accept-Encoding": "identity"}
+    data = None
+    if payload is not None:
+        data = json.dumps(payload, allow_nan=False).encode()
         headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=data, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+    request = urllib.request.Request(url, data=data, headers=headers)
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        raw = response.read(limit + 1)
+    if len(raw) > limit:
+        raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")
+    return raw.decode("utf-8-sig")
 
 
-def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
-    cids = cfg.get("chainIds") or [8453, 42161, 143, 999, 4663, 5042]
-    max_hf = float(cfg.get("maxHealthFactor", 1.08))
-    min_bor = float(cfg.get("minBorrowUsd", 10_000.0))
-    exclude_bad_debt = bool(cfg.get("excludeBadDebt", True))
-    now_iso = datetime.now(timezone.utc).isoformat()
+def post_json(url, payload=None, timeout=20):
+    data = json.loads(request_text(url, payload, timeout))
+    if not isinstance(data, dict):
+        raise RuntimeError("Unexpected data from the source.")
+    return data
 
-    q = f"""
-    {{
-      marketPositions(
-        first: 60
-        orderBy: BorrowShares
-        orderDirection: Desc
-        where: {{ healthFactor_gte: 0.01, healthFactor_lte: {max_hf}, chainId_in: {json.dumps(cids)} }}
-      ) {{
-        items {{
-          healthFactor
-          user {{ address }}
-          state {{ borrowAssetsUsd collateralUsd }}
-          market {{
-            lltv
-            morphoBlue {{ chain {{ id network }} }}
-            loanAsset {{ symbol address }}
-            collateralAsset {{ symbol address }}
+
+MORPHO = "https://blue-api.morpho.org/graphql"
+DEFAULT_CHAINS = [8453, 42161, 143, 999, 4663, 5042]
+SOURCE_NOTICE = ("Morpho has announced retirement of the public GraphQL API on 2027-01-31. "
+                 "Use saved source snapshots if this endpoint becomes unavailable.")
+
+
+def selected_chains(value):
+    if not isinstance(value, list) or not 1 <= len(value) <= 30:
+        raise ValueError("Choose 1–30 numeric chain IDs.")
+    if any(type(cid) is not int or not 1 <= cid <= 2_147_483_647 for cid in value):
+        raise ValueError("Chain IDs must be positive integers.")
+    return list(dict.fromkeys(value))
+
+
+def fetch_positions(chains, ceiling, scan_limit):
+    LOG.warning(SOURCE_NOTICE)
+    collected = []
+    while len(collected) < scan_limit:
+        take = min(250, scan_limit - len(collected))
+        query = f"""{{
+          marketPositions(first: {take}, skip: {len(collected)}, orderBy: BorrowShares, orderDirection: Desc,
+            where: {{ healthFactor_gte: 0, healthFactor_lte: {ceiling}, chainId_in: {json.dumps(chains)} }}) {{
+            items {{
+              healthFactor user {{ address }} state {{ borrowAssetsUsd collateralUsd }}
+              market {{
+                marketId lltv morphoBlue {{ chain {{ id network }} }}
+                loanAsset {{ symbol }} collateralAsset {{ symbol }}
+              }}
+            }}
+            pageInfo {{ countTotal }}
           }}
-        }}
-      }}
-    }}
-    """
-    resp = post_json("https://blue-api.morpho.org/graphql", {"query": q})
-    items = ((resp.get("data") or {}).get("marketPositions") or {}).get("items") or []
-    records = []
-    for it in items:
-        bor = float((it.get("state") or {}).get("borrowAssetsUsd") or 0)
-        col = float((it.get("state") or {}).get("collateralUsd") or 0)
-        if bor < min_bor:
+        }}"""
+        try:
+            result = post_json(MORPHO, {"query": query})
+        except (OSError, ValueError) as exc:
+            raise RuntimeError("Morpho request failed. " + SOURCE_NOTICE) from exc
+        page = (result.get("data") or {}).get("marketPositions")
+        if result.get("errors") or not isinstance(page, dict) or not isinstance(page.get("items"), list):
+            raise RuntimeError("Morpho returned incomplete market data. " + SOURCE_NOTICE)
+        batch = page["items"]
+        collected.extend(batch[:take])
+        total = (page.get("pageInfo") or {}).get("countTotal")
+        if type(total) is int and 0 <= total <= len(collected):
+            break
+        if not batch and isinstance(total, int) and total > len(collected):
+            raise RuntimeError("Morpho stopped before the end of the requested page range.")
+        if total is not None and (type(total) is not int or total < 0):
+            raise RuntimeError("Morpho returned an invalid page count.")
+        if len(batch) < take and total is None:
+            break
+    return collected
+
+
+def market_row(item, timestamp, source):
+    state = item.get("state") or {}
+    market = item.get("market") or {}
+    chain = (market.get("morphoBlue") or {}).get("chain") or {}
+    borrower = str((item.get("user") or {}).get("address") or "").lower()
+    market_id = str(market.get("marketId") or "").lower()
+    if not re.fullmatch("0x[0-9a-f]{40}", borrower) or not re.fullmatch("0x[0-9a-f]{64}", market_id):
+        return None
+    if type(chain.get("id")) is not int:
+        return None
+    hf = amount(item.get("healthFactor"))
+    debt, collateral = amount(state.get("borrowAssetsUsd")), amount(state.get("collateralUsd"))
+    if hf is None or hf < 0 or debt is None or debt <= 0 or collateral is None or collateral < 0:
+        return None
+    raw = amount(market.get("lltv"))
+    lltv = raw / 1e18 if raw is not None and 0 < raw < 1e18 else None
+    factor = min(1.15, 1 / (0.7 + 0.3 * lltv)) if lltv is not None else None
+    # A provider USD snapshot cannot establish on-chain bad debt. Keep the legacy screen explicit.
+    screened = collateral < debt * 0.10 or collateral < 100
+    gross = min(debt, collateral / factor) * (factor - 1) if factor else None
+    return {
+        "timestamp_utc": timestamp, "source": source, "protocol": "MorphoBlue",
+        "chain": str(chain.get("network") or ""), "chain_id": chain["id"],
+        "borrower": borrower, "market_id": market_id,
+        "collateral_symbol": (market.get("collateralAsset") or {}).get("symbol"),
+        "loan_symbol": (market.get("loanAsset") or {}).get("symbol"),
+        "health_factor": hf, "borrow_usd": round(debt, 2), "collateral_usd": round(collateral, 2),
+        "is_bad_debt": screened, "below_health_threshold": hf < 1,
+        "lltv_pct": round(lltv * 100, 4) if lltv is not None else None,
+        "liq_bonus_pct": round((factor - 1) * 100, 4) if factor else None,
+        "est_gross_bonus_usd": round(gross, 2) if gross is not None else None,
+        "liquidatable_now": hf < 1 and not screened and source == "morpho_graphql",
+    }
+
+
+def collect_records(cfg):
+    chains = selected_chains(cfg.get("chainIds", DEFAULT_CHAINS))
+    ceiling = setting(cfg, "maxHealthFactor", 1.08, 0, 100)
+    minimum = setting(cfg, "minBorrowUsd", 10_000, 0, 1e15)
+    exclude = flag(cfg, "excludeBadDebt")
+    sample = setting(cfg, "scanLimit", 500, 1, 2000, integer=True)
+    limit = setting(cfg, "maxRecords", 60, 1, 500, integer=True)
+    offline = "snapshot" in cfg
+    if offline:
+        items = cfg["snapshot"]
+        if not isinstance(items, list) or len(items) > 2000:
+            raise ValueError("Supply up to 2,000 Morpho marketPositions.items objects.")
+        items = items[:sample]
+    else:
+        items = fetch_positions(chains, ceiling, sample)
+    now = datetime.now(timezone.utc).isoformat()
+    rows, skipped = {}, 0
+    for item in items:
+        try:
+            row = market_row(item, now, "supplied_snapshot" if offline else "morpho_graphql")
+        except (AttributeError, TypeError, ValueError):
+            row = None
+        if not row:
+            skipped += 1
             continue
-        is_bad_debt = col < (bor * 0.10) or col < 100.0
-        if exclude_bad_debt and is_bad_debt:
+        if row["chain_id"] not in chains or row["health_factor"] > ceiling:
             continue
-        m = it.get("market") or {}
-        lltv = int(m.get("lltv") or 0) / 1e18
-        lif = min(1.15, 1.0 / (1.0 - 0.3 * (1.0 - lltv))) - 1.0 if lltv < 1.0 else 0.0
-        records.append({
-            "timestamp_utc": now_iso,
-            "protocol": "MorphoBlue",
-            "chain": ((m.get("morphoBlue") or {}).get("chain") or {}).get("network") or "?",
-            "chain_id": ((m.get("morphoBlue") or {}).get("chain") or {}).get("id"),
-            "borrower": (it.get("user") or {}).get("address"),
-            "collateral_symbol": (m.get("collateralAsset") or {}).get("symbol"),
-            "loan_symbol": (m.get("loanAsset") or {}).get("symbol"),
-            "health_factor": round(float(it.get("healthFactor") or 0), 4),
-            "borrow_usd": round(bor, 2),
-            "collateral_usd": round(col, 2),
-            "is_bad_debt": is_bad_debt,
-            "lltv_pct": round(lltv * 100.0, 2),
-            "liq_bonus_pct": round(lif * 100.0, 2),
-            "est_gross_bonus_usd": round(min(bor, col) * lif, 2),
-            "liquidatable_now": float(it.get("healthFactor") or 9) < 1.0 and not is_bad_debt,
-        })
-    records.sort(key=lambda x: x["borrow_usd"], reverse=True)
-    return records
+        if amount(item["state"]["borrowAssetsUsd"]) < minimum or (exclude and row["is_bad_debt"]):
+            continue
+        key = (row["chain_id"], row["market_id"], row["borrower"])
+        rows.setdefault(key, row)
+    if items and skipped == len(items):
+        raise RuntimeError("No complete, priced Morpho observations in the sample. Increase scanLimit or check the source.")
+    if skipped:
+        LOG.warning("Skipped %d incomplete or unpriced positions in a sample of %d.", skipped, len(items))
+    return sorted(rows.values(), key=lambda row: (-row["borrow_usd"], row["market_id"], row["borrower"]))[:limit]
+
+
+EVENT = 'position'
+FREE_CAP = 20
+
+
+def _budget(actor, count):
+    remaining = actor.get_charging_manager().calculate_max_event_charge_count_within_limit(EVENT)
+    return count if remaining is None else max(0, min(remaining, count))
+
+
+async def _publish(actor, rows):
+    """Use Apify's budget-aware dataset operation. A failed write must fail the run."""
+    confirmed = 0
+    while confirmed < len(rows):
+        size = _budget(actor, min(25, len(rows) - confirmed))
+        if not size:
+            return confirmed, True
+        batch = rows[confirmed:confirmed + size]
+        result = await actor.push_data(batch, charged_event_name=EVENT)
+        if result.charged_count != size:
+            if not result.event_charge_limit_reached:
+                raise RuntimeError('Unexpected event count. Check pricing and dataset before retrying.')
+            return confirmed + result.charged_count, True
+        confirmed += size
+        if result.event_charge_limit_reached:
+            return confirmed, True
+    return confirmed, False
 
 
 async def run_apify() -> None:
-    from apify import Actor  # type: ignore
+    from apify import Actor
 
     async with Actor:
         cfg = await Actor.get_input() or {}
-        is_paying = os.environ.get("APIFY_USER_IS_PAYING") == "1"
-        records = collect_records(cfg)
-        if not is_paying and len(records) > 20:
-            records = records[:20]
-        for rec in records:
-            await Actor.push_data(rec)
-            try:
-                res = await Actor.charge(event_name="position", count=1)
-                if getattr(res, "event_charge_limit_reached", False):
-                    break
-            except Exception:
-                pass
-        await Actor.set_status_message(f"Surfaced {len(records)} live near-liquidation DeFi positions.")
+        if not _budget(Actor, 1):
+            await Actor.set_status_message("Run limit reached before processing any records.")
+            return
+        records = await asyncio.to_thread(collect_records, cfg)
+        paying = os.environ.get("APIFY_USER_IS_PAYING") == "1"
+        capped = FREE_CAP is not None and not paying and len(records) > FREE_CAP
+        if capped:
+            records = records[:FREE_CAP]
+        count, limited = await _publish(Actor, records)
+        suffix = " Run limit reached." if limited else (" Sample limit reached." if capped else "")
+        await Actor.set_status_message(f"Saved {count} records.{suffix}")
 
 
 def main() -> None:
     if "--local" in sys.argv or not os.environ.get("APIFY_IS_AT_HOME"):
-        recs = collect_records({})
-        print(json.dumps({"actor": "defi-liquidation-radar", "count": len(recs), "top3": recs[:3]}, indent=2))
+        rows = collect_records({})
+        print(json.dumps({"actor": "defi-liquidation-radar", "count": len(rows), "top3": rows[:3]}, indent=2, allow_nan=False))
     else:
         asyncio.run(run_apify())
 

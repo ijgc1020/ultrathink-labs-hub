@@ -1,173 +1,357 @@
-#!/usr/bin/env python3
-"""Pan-EU & LATAM Corporate KYB Registry + EU VIES VAT Validator (Pure HTTP, 128 MB, GDPR-filtered)."""
+"""Company registries, BODACC filings and VIES VAT."""
 from __future__ import annotations
-
 import asyncio
+from datetime import datetime, timezone
 import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
-from typing import Any
+
+MAX_BYTES = 5_000_000
+AGENT = "UltrathinkLabs/1.1 (+https://apify.com/ultrathink-labs)"
 
 
-def _req(url: str, body: dict[str, Any] | None = None) -> Any:
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    headers = {"User-Agent": "UltrathinkLabs/2.1", "Accept": "application/json"}
+class SourceError(RuntimeError):
+    """A provider could not establish a result, including an empty result."""
+
+
+def _request(url, timeout=15, body=None):
+    headers = {"User-Agent": AGENT, "Accept": "application/json"}
     if body is not None:
         headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=data, method="POST" if body is not None else "GET", headers=headers)
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        return json.loads(resp.read().decode("utf-8"))
-
-
-def _clean_odsql(val: str) -> str:
-    return re.sub(r'["\\\r\n;]', " ", str(val or "")).strip()[:120]
-
-
-def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
-    reg = str(cfg.get("registry") or "FR_INSEE").upper().strip()
-    raw_q = cfg.get("query")
-    q = str(raw_q).strip() if raw_q is not None else ("mistral" if reg == "FR_INSEE" else "")
-    vat_cc = re.sub(r"[^A-Za-z]", "", str(cfg.get("vatCountry") or "")).upper()[:2]
-    limit = max(1, min(50, int(cfg.get("maxRecords") or 15)))
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
+    req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, headers=headers)
+    status = 0
     try:
-        if reg == "EU_VIES_VAT":
-            clean_vat = re.sub(r"[^A-Za-z0-9]", "", q).upper()
-            cc = vat_cc or "IE"
-            if clean_vat.startswith(cc):
-                clean_vat = clean_vat[len(cc):]
-            if not clean_vat:
-                return [{"registry": "EU_VIES_VAT", "error": "Provide a valid VAT number", "scraped_utc": now}]
-            d = _req("https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number", {"countryCode": cc, "vatNumber": clean_vat})
-            return [{"registry": "EU_VIES_VAT", **d, "scraped_utc": now}]
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            data = response.read(MAX_BYTES + 1)
+    except urllib.error.HTTPError as exc:
+        status = exc.code
+        exc.close()
+    except (OSError, ValueError):
+        raise SourceError("Could not reach the selected data source. Retry later.") from None
+    if status:
+        if status in (403, 429):
+            raise SourceError("Access limited by the data source. Retry later.")
+        raise SourceError(f"Source returned HTTP {status}. Check the input or try later.")
+    if len(data) > MAX_BYTES:
+        raise SourceError("Source response exceeds 5 MB. Narrow the input.")
+    try:
+        payload = json.loads(data)
+    except (ValueError, RecursionError):
+        raise SourceError("Source returned an unreadable response.") from None
+    if not isinstance(payload, dict) or payload.get("error") or payload.get("errors"):
+        raise SourceError("Source did not return a usable result.")
+    return payload
 
-        if reg == "FR_BODACC":
-            # Filter strictly to corporate entities (personnes morales with SIREN) for GDPR compliance + Licence Ouverte 2.0
-            where_parts = ['registre is not null']
-            cq = _clean_odsql(q)
-            if cq:
-                where_parts.append(f'search(commercant,"{cq}")')
-            where_qs = "&where=" + urllib.parse.quote(" AND ".join(where_parts))
-            d = _req(f"https://bodacc-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/annonces-commerciales/records?limit={min(50, limit * 2)}&order_by=dateparution%20desc{where_qs}")
-            out: list[dict[str, Any]] = []
-            for r in d.get("results") or []:
-                siren = (r.get("registre") or [""])[0] if isinstance(r.get("registre"), list) else str(r.get("registre") or "")
-                # Skip sole-proprietor natural person records without 9-digit corporate SIREN or with personal civil-status notices
-                siren_digits = re.sub(r"\D", "", siren)
-                if len(siren_digits) < 9:
+
+def _items(response, field):
+    rows = response.get(field) if isinstance(response, dict) else None
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise SourceError(f"Missing or invalid {field} list in the response.")
+    return rows
+
+
+def _limit(cfg, key, default, ceiling):
+    value = cfg.get(key, default)
+    if type(value) is not int or not 1 <= value <= ceiling:
+        raise ValueError(f"{key} must be a whole number from 1 through {ceiling}.")
+    return value
+
+
+def _text(cfg, key, default="", max_length=256):
+    value = cfg.get(key, default)
+    if not isinstance(value, str) or len(value.strip()) > max_length:
+        raise ValueError(f"{key} must be text with at most {max_length} characters.")
+    return value.strip()
+
+
+def _utc():
+    return datetime.now(timezone.utc)
+
+
+def _time():
+    return _utc().isoformat().replace("+00:00", "Z")
+
+
+SLUG = 'eu-latam-kyb-company-registry'
+EVENT = 'kyb-record'
+FREE_CAP = 20
+SAMPLE = {'registry': 'FR_INSEE', 'query': 'mistral', 'maxRecords': 5}
+
+
+SOURCES = {
+    "FR_INSEE":"https://recherche-entreprises.api.gouv.fr/search",
+    "FR_BODACC":"https://bodacc-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/annonces-commerciales/records",
+    "EU_VIES_VAT":"https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number",
+    "CZ_ARES":"https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/",
+    "PL_BIALA_LISTA":"https://wl-api.mf.gov.pl/api/search/nip/",
+    "BR_CNPJ":"https://brasilapi.com.br/api/cnpj/v1/",
+    "GLEIF_LEI":"https://api.gleif.org/api/v1/lei-records",
+    "NO_BRREG":"https://data.brreg.no/enhetsregisteret/api/enheter",
+}
+COUNTRIES = set("AT BE BG HR CY CZ DE DK EE EL ES FI FR HU IE IT LT LU LV MT NL PL PT RO SE SI SK XI".split())
+
+
+def _req(url, body=None):
+    return _request(url, 15, body)
+
+
+def _lookup(code, params):
+    return _req(SOURCES[code] + "?" + urllib.parse.urlencode(params))
+
+
+def _row(code, identifier, legal_name, country, stamp, **extra):
+    if not identifier:
+        raise SourceError("A source record lacks an identifier.")
+    record = {"registry":"FR_BODACC_CORPORATE" if code=="FR_BODACC" else code,
+              "entity_id":str(identifier), "legal_name":legal_name or "", "country":country or "",
+              "status":"","city":"","activity_or_role":"","extra_details":"",
+              "published_date":"","attribution":"","notice_id":"",
+              "timestamp_utc":stamp,"scraped_utc":stamp,"source_url":SOURCES[code]}
+    record.update(extra)
+    return record
+
+
+def _compact(value):
+    return re.sub(r"[\s./-]", "", str(value)).upper()
+
+
+def _vat(cfg, query, stamp):
+    code = "EU_VIES_VAT"
+    current = _text(cfg,"vatCountryCode").upper()
+    legacy = _text(cfg,"vatCountry").upper()
+    if legacy and current and current != legacy:
+        raise ValueError("The two VAT country fields disagree.")
+    number = _compact(query)
+    country = current or legacy or number[:2]
+    if country == "GR":
+        country = "EL"
+    if country not in COUNTRIES:
+        raise ValueError("Supply a supported VIES country code.")
+    if number.startswith(country) or (country=="EL" and number.startswith("GR")):
+        number = number[2:]
+    elif number[:2] in COUNTRIES and country!="FR":
+        raise ValueError("The VAT prefix disagrees with the selected country.")
+    if not re.fullmatch("[A-Z0-9]{2,14}", number) or not re.search("[0-9]",number):
+        raise ValueError("Enter the VAT number for the selected country.")
+    response = _req(SOURCES[code],{"countryCode":country,"vatNumber":number})
+    valid = response.get("valid")
+    error = response.get("userError")
+    if (type(valid) is not bool or response.get("faultString") or response.get("errorWrappers")
+            or error not in (None,"","VALID","INVALID")):
+        raise SourceError("VIES could not confirm the VAT result. Retry later.")
+    if (error=="VALID" and not valid) or (error=="INVALID" and valid):
+        raise SourceError("VIES returned contradictory results.")
+    if response.get("countryCode",country)!=country or _compact(response.get("vatNumber",number))!=number:
+        raise SourceError("VIES returned a different registration.")
+    name = response.get("name") or ""
+    if name == "---":
+        name = ""
+    return [_row(code,country+number,name,country,stamp,status="VALID" if valid else "INVALID",
+                 countryCode=country,vatNumber=number,valid=valid,name=name,
+                 requestDate=str(response.get("requestDate") or ""),userError=error or "")]
+
+
+def _identifier(code, query, stamp):
+    pattern, message = {
+        "BR_CNPJ":("[A-Z0-9]{12}[0-9]{2}","Use a 14-character CNPJ ending in two digits."),
+        "CZ_ARES":("[0-9]{8}","Use an eight-digit Czech IČO."),
+        "PL_BIALA_LISTA":("[0-9]{10}","Use a ten-digit Polish NIP."),
+    }[code]
+    value = _compact(query)
+    if not re.fullmatch(pattern,value):
+        raise ValueError(message)
+    url = SOURCES[code]+value
+    if code=="PL_BIALA_LISTA":
+        result = _req(url+"?date="+stamp[:10]).get("result")
+        if not isinstance(result,dict) or "subject" not in result:
+            raise SourceError("The NIP service did not confirm the lookup.")
+        item = result["subject"]
+        if item is None:
+            return []
+        identifier, name, status = item.get("nip"),item.get("name"),item.get("statusVat")
+        country,city,activity = "PL","",""
+    elif code=="CZ_ARES":
+        item = _req(url)
+        identifier,name = item.get("ico"),item.get("obchodniJmeno")
+        country,city,activity = "CZ",(item.get("sidlo") or {}).get("nazevObce") or "",item.get("pravniForma")
+        status = "ENDED" if item.get("datumZaniku") else ""
+    else:
+        item = _req(url)
+        identifier,name = item.get("cnpj"),item.get("razao_social")
+        country,city,activity = "BR",item.get("municipio") or "",item.get("cnae_fiscal_descricao")
+        status = item.get("descricao_situacao_cadastral")
+    if _compact(identifier)!=value:
+        raise SourceError("The source did not confirm the requested identifier.")
+    return [_row(code,value,name,country,stamp,city=city,status=status or "",
+                 activity_or_role=str(activity or ""), extra_details=str(activity or ""))]
+
+
+def _fr_company(q, limit, stamp):
+    code = "FR_INSEE"
+    rows = {}
+    for page in range(1,6):
+        payload = _lookup(code,{"q":q, "page":page,"per_page":25})
+        items = _items(payload,"results")
+        for item in items:
+            siren = str(item.get("siren") or "")
+            category = str(item.get("nature_juridique") or "")
+            if (not re.fullmatch("[0-9]{9}",siren) or not re.fullmatch("[2-9][0-9]{3}",category)
+                    or item.get("statut_diffusion") in ("N","P") or not item.get("nom_raison_sociale")):
+                continue
+            rows[siren]=_row(code,siren,item["nom_raison_sociale"],"FR",stamp,
+                status=item.get("etat_administratif") or "",city=(item.get("siege") or {}).get("libelle_commune") or "",
+                activity_or_role=item.get("activite_principale") or "",
+                extra_details=item.get("categorie_entreprise") or "",
+                attribution="INSEE/DINUM · Licence Ouverte 2.0",
+                source_url="https://annuaire-entreprises.data.gouv.fr/entreprise/"+siren)
+            if len(rows)==limit:
+                return list(rows.values())
+        if len(items)<25 or page >= (payload.get("total_pages") or 1):
+            break
+    return list(rows.values())
+
+
+def _parties(item):
+    parties = item.get("listepersonnes")
+    if isinstance(parties,str):
+        try:
+            parties=json.loads(parties)
+        except ValueError:
+            return []
+    if not isinstance(parties,dict):
+        return []
+    parties = parties.get("personne")
+    return parties if isinstance(parties,list) else [parties]
+
+
+def _fr_filings(q, limit, stamp):
+    code = "FR_BODACC"
+    if re.search(r'["\\\r\n;]',q):
+        raise ValueError("Use a simple public company name for BODACC.")
+    where = 'registre is not null'
+    if q:
+        where += f' AND search(commercant,"{q}")'
+    rows = {}
+    for offset in range(0,250,50):
+        data = _lookup(code,{"where":where,"order_by":"dateparution desc","limit":50,"offset":offset})
+        items = _items(data,"results")
+        for notice in items:
+            notice_id = str(notice.get("id") or "")
+            for person in _parties(notice):
+                if not isinstance(person,dict) or person.get("typePersonne")!="pm":
                     continue
-                out.append({
-                    "registry": "FR_BODACC_CORPORATE",
-                    "entity_id": siren_digits[:9],
-                    "legal_name": r.get("commercant") or "",
-                    "status": r.get("familleavis_lib") or r.get("familleavis") or "",
-                    "country": "FR",
-                    "city": r.get("ville") or "",
-                    "extra_details": f"{r.get('typeavis_lib') or ''} | {r.get('tribunal') or ''}",
-                    "published_date": r.get("dateparution") or "",
-                    "attribution": "Source: DILA BODACC (Licence Ouverte 2.0)",
-                    "scraped_utc": now,
-                })
-                if len(out) >= limit:
-                    break
-            return out
-
-        if reg == "PL_BIALA_LISTA":
-            nip = re.sub(r"\D", "", q)
-            if len(nip) != 10:
-                return [{"registry": "PL_BIALA_LISTA", "error": "Provide a 10-digit Polish NIP", "scraped_utc": now}]
-            today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-            s = (_req(f"https://wl-api.mf.gov.pl/api/search/nip/{nip}?date={today}").get("result") or {}).get("subject")
-            return [{
-                "registry": "PL_BIALA_LISTA", "entity_id": s.get("nip"), "legal_name": s.get("name"),
-                "status": s.get("statusVat"), "country": "PL", "city": s.get("workingAddress") or s.get("residenceAddress") or "",
-                "extra_details": json.dumps(s.get("accountNumbers") or []), "scraped_utc": now,
-            }] if s else []
-
-        if reg == "CZ_ARES":
-            ico = re.sub(r"\D", "", q)
-            if len(ico) != 8:
-                return [{"registry": "CZ_ARES", "error": "Provide an 8-digit Czech ICO", "scraped_utc": now}]
-            d = _req(f"https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/{ico}")
-            return [{
-                "registry": "CZ_ARES", "entity_id": d.get("ico") or ico, "legal_name": d.get("obchodniJmeno") or "",
-                "status": "ACTIVE", "country": "CZ", "city": (d.get("sidlo") or {}).get("textovaAdresa") or "",
-                "extra_details": d.get("dic") or "", "scraped_utc": now,
-            }]
-
-        if reg == "NO_BRREG":
-            d = _req(f"https://data.brreg.no/enhetsregisteret/api/enheter?navn={urllib.parse.quote(q or 'equinor')}&size={limit}")
-            return [{
-                "registry": "NO_BRREG", "entity_id": e.get("organisasjonsnummer"), "legal_name": e.get("navn"),
-                "status": "BANKRUPT" if e.get("konkurs") else "ACTIVE", "country": "NO",
-                "city": (e.get("forretningsadresse") or {}).get("poststed") or "",
-                "extra_details": (e.get("organisasjonsform") or {}).get("beskrivelse") or "", "scraped_utc": now,
-            } for e in (d.get("_embedded") or {}).get("enheter") or []]
-
-        if reg == "BR_CNPJ":
-            cnpj = re.sub(r"\D", "", q)
-            if len(cnpj) != 14:
-                return [{"registry": "BR_CNPJ", "error": "Provide a 14-digit Brazilian CNPJ", "scraped_utc": now}]
-            d = _req(f"https://brasilapi.com.br/api/cnpj/v1/{cnpj}")
-            return [{
-                "registry": "BR_CNPJ", "entity_id": d.get("cnpj"), "legal_name": d.get("razao_social"),
-                "status": d.get("descricao_situacao_cadastral"), "country": "BR", "city": d.get("municipio") or "",
-                "extra_details": d.get("cnae_fiscal_descricao") or "", "scraped_utc": now,
-            }]
-
-        if reg == "GLEIF_LEI":
-            d = _req(f"https://api.gleif.org/api/v1/lei-records?filter[entity.legalName]={urllib.parse.quote(q or 'SAP')}&page[size]={limit}")
-            return [{
-                "registry": "GLEIF_LEI", "entity_id": r.get("id"),
-                "legal_name": ((r.get("attributes") or {}).get("entity") or {}).get("legalName", {}).get("name", ""),
-                "status": ((r.get("attributes") or {}).get("entity") or {}).get("status", ""),
-                "country": ((r.get("attributes") or {}).get("entity") or {}).get("jurisdiction", ""),
-                "city": (((r.get("attributes") or {}).get("entity") or {}).get("headquartersAddress") or {}).get("city", ""),
-                "extra_details": ((r.get("attributes") or {}).get("registration") or {}).get("status", ""), "scraped_utc": now,
-            } for r in d.get("data") or []]
-
-        # Default: FR_INSEE (corporate entities only, omits personal natural-person names by default for GDPR safety)
-        d = _req(f"https://recherche-entreprises.api.gouv.fr/search?q={urllib.parse.quote(q or 'mistral')}&per_page={limit}")
-        return [{
-            "registry": "FR_INSEE", "entity_id": c.get("siren") or "",
-            "legal_name": c.get("nom_complet") or c.get("nom_raison_sociale") or "",
-            "status": c.get("etat_administratif") or "A", "country": "FR",
-            "city": (c.get("siege") or {}).get("libelle_commune") or "",
-            "extra_details": f"NAF:{c.get('activite_principale') or ''} | Cat:{c.get('categorie_entreprise') or ''}",
-            "attribution": "Source: INSEE/DINUM (Licence Ouverte 2.0)",
-            "scraped_utc": now,
-        } for c in d.get("results") or []]
-    except Exception as exc:
-        return [{"registry": reg, "error": f"Upstream registry request failed: {str(exc)[:160]}", "scraped_utc": now}]
+                reg = person.get("numeroImmatriculation") or {}
+                identifier = _compact(reg.get("numeroIdentification") or "") if isinstance(reg,dict) else ""
+                name = person.get("denomination")
+                if not notice_id or not re.fullmatch(r"[0-9]{9}",identifier) or not isinstance(name,str) or not name.strip():
+                    continue
+                link = str(notice.get("url_complete") or "")
+                rows[notice_id,identifier]=_row(code,identifier,name,"FR",stamp,notice_id=notice_id,
+                    status=notice.get("familleavis_lib") or "",city=notice.get("ville") or "",
+                    activity_or_role=person.get("formeJuridique") or "",
+                    extra_details=notice.get("typeavis_lib") or "",
+                    published_date=notice.get("dateparution") or "", attribution="DILA BODACC · Licence Ouverte 2.0",
+                    source_url=link if link.startswith("https://www.bodacc.fr/") else SOURCES[code])
+                if len(rows)==limit:
+                    return list(rows.values())
+        if len(items)<50 or offset+50 >= (data.get("total_count") or 0):
+            break
+    return list(rows.values())
 
 
-async def main() -> None:
-    from apify import Actor  # type: ignore
+def _international(code,query,limit,stamp):
+    rows = {}
+    if code=="NO_BRREG":
+        payload = _lookup(code,{"navn":query,"size":limit})
+        if (payload.get("page") or {}).get("totalElements")==0:
+            return []
+        for item in _items(payload.get("_embedded"),"enheter"):
+            reference = item.get("organisasjonsnummer")
+            state = "BANKRUPT" if item.get("konkurs") else "LIQUIDATION" if item.get("underAvvikling") else ""
+            rows[reference]=_row(code,reference,item.get("navn"),"NO",stamp,status=state,
+                city=(item.get("forretningsadresse") or {}).get("poststed") or "",
+                activity_or_role=(item.get("organisasjonsform") or {}).get("beskrivelse") or "",
+                extra_details=(item.get("organisasjonsform") or {}).get("beskrivelse") or "")
+    else:
+        payload = _lookup(code,{"filter[entity.legalName]":query,"page[size]":limit})
+        for item in _items(payload,"data"):
+            attrs = item.get("attributes") or {}
+            entity = attrs.get("entity") or {}
+            reference = item.get("id")
+            rows[reference]=_row(code,reference,(entity.get("legalName") or {}).get("name"),
+                entity.get("jurisdiction"),stamp,status=entity.get("status") or "",
+                city=(entity.get("headquartersAddress") or {}).get("city") or "",
+                extra_details=(attrs.get("registration") or {}).get("status") or "")
+    return list(rows.values())[:limit]
 
+
+def collect_records(cfg):
+    code = _text(cfg,"registry","FR_INSEE").upper()
+    if code not in SOURCES:
+        raise ValueError("Select one of the eight supported registries.")
+    query = _text(cfg,"query","mistral" if code=="FR_INSEE" else "",120)
+    if not query and code!="FR_BODACC":
+        raise ValueError("Supply the company name or identifier for this registry.")
+    stamp = _time()
+    limit = _limit(cfg,"maxRecords",15,50)
+    if code == "EU_VIES_VAT":
+        return _vat(cfg,query,stamp)
+    if code in ("PL_BIALA_LISTA","CZ_ARES","BR_CNPJ"):
+        return _identifier(code,query,stamp)
+    if code=="FR_INSEE":
+        return _fr_company(query,limit,stamp)
+    if code=="FR_BODACC":
+        return _fr_filings(query,limit,stamp)
+    return _international(code,query,limit,stamp)
+
+
+def _budget(actor, count):
+    remaining = actor.get_charging_manager().calculate_max_event_charge_count_within_limit(EVENT)
+    return count if remaining is None else max(0, min(remaining, count))
+
+
+async def _publish(actor, rows):
+    confirmed = 0
+    while confirmed < len(rows):
+        size = _budget(actor, min(25, len(rows) - confirmed))
+        if not size:
+            return confirmed, True
+        result = await actor.push_data(rows[confirmed:confirmed + size], charged_event_name=EVENT)
+        if result.charged_count != size:
+            if not result.event_charge_limit_reached or not 0 <= result.charged_count < size:
+                raise RuntimeError("Unexpected charge count. Check the pricing and dataset before retrying.")
+            return confirmed + result.charged_count, True
+        confirmed += size
+        if result.event_charge_limit_reached:
+            return confirmed, True
+    return confirmed, False
+
+
+async def run_apify():
+    from apify import Actor
     async with Actor:
         cfg = await Actor.get_input() or {}
-        is_paying = bool(os.environ.get("APIFY_IS_AT_HOME") and os.environ.get("APIFY_USER_IS_PAYING") == "1")
-        rows = collect_records(cfg)
-        if not is_paying and len(rows) > 20:
-            rows = rows[:20]
-        for rec in rows:
-            try:
-                res = await Actor.charge(event_name="kyb-record", count=1)
-                if getattr(res, "event_charge_limit_reached", False):
-                    break
-            except Exception as exc:
-                Actor.log.warning(f"Charge skipped (kyb-record): {exc}")
-            await Actor.push_data(rec)
-        await Actor.set_status_message(f"Done: {len(rows)} KYB registry records.")
+        if not _budget(Actor, 1):
+            await Actor.set_status_message("Run limit reached before processing any records.")
+            return
+        records = await asyncio.to_thread(collect_records, cfg)
+        cap = FREE_CAP if os.environ.get("APIFY_USER_IS_PAYING") != "1" else len(records)
+        count, limited = await _publish(Actor, records[:cap])
+        suffix = " Run limit reached." if limited else (" Sample limit reached." if len(records) > cap else "")
+        await Actor.set_status_message(f"Saved {count} records.{suffix}")
+
+
+def main():
+    if "--local" in sys.argv:
+        rows = collect_records(SAMPLE)
+        print(json.dumps({"actor": SLUG, "count": len(rows), "top3": rows[:3]}, indent=2))
+    else:
+        asyncio.run(run_apify())
 
 
 if __name__ == "__main__":
-    if "--local" in sys.argv:
-        print(json.dumps(collect_records({"registry": "FR_BODACC", "query": "", "maxRecords": 3}), indent=2, ensure_ascii=False))
-    else:
-        asyncio.run(main())
+    main()
