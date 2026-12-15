@@ -1,16 +1,16 @@
 {
   "meta": {
-    "measured_at_utc": "2026-12-07T18:00:06Z",
+    "measured_at_utc": "2026-12-15T00:03:21Z",
     "brands_audited": 100,
-    "ucp_adopted_count": 20,
-    "ucp_adopted_pct": 20.0,
+    "ucp_adopted_count": 19,
+    "ucp_adopted_pct": 19.0,
     "llms_txt_count": 51,
     "llms_txt_pct": 51.0,
-    "a2a_agent_card_count": 1,
-    "a2a_agent_card_pct": 1.0,
+    "a2a_agent_card_count": 2,
+    "a2a_agent_card_pct": 2.0,
     "blocking_ai_bots_count": 6,
     "blocking_ai_bots_pct": 6.0,
-    "avg_score": 52.6
+    "avg_score": 52.1
   },
   "rows": [
     {
@@ -23,7 +23,9 @@
       "ucp_version": "2026-08-25",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "aloyoga.com",
@@ -35,7 +37,9 @@
       "ucp_version": "2026-08-25",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "awaytravel.com",
@@ -47,7 +51,9 @@
       "ucp_version": "2026-08-25",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "brooklinen.com",
@@ -59,7 +65,9 @@
       "ucp_version": "2026-08-25",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "casper.com",
@@ -71,7 +79,9 @@
       "ucp_version": "2026-08-25",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "chubbiesshorts.com",
@@ -83,7 +93,9 @@
       "ucp_version": "2026-08-25",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "colourpop.com",
@@ -95,7 +107,9 @@
       "ucp_version": "2026-08-25",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "cotopaxi.com",
@@ -107,7 +121,9 @@
       "ucp_version": "2026-08-25",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "eurocompliancestudio.com",
@@ -119,7 +135,9 @@
       "ucp_version": "2026-08-25",
       "has_llms_txt": true,
       "has_a2a": true,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "fashionnova.com",
@@ -131,7 +149,9 @@
       "ucp_version": "2026-08-25",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "glossier.com",
@@ -143,7 +163,9 @@
       "ucp_version": "2026-08-25",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "gymshark.com",
@@ -155,7 +177,9 @@
       "ucp_version": "2026-08-25",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "kyliecosmetics.com",
@@ -167,7 +191,9 @@
       "ucp_version": "2026-08-25",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "mvmt.com",
@@ -179,7 +205,9 @@
       "ucp_version": "2026-08-25",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "paypal.com",
@@ -191,19 +219,9 @@
       "ucp_version": "2026-04-08",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
-    },
-    {
-      "domain": "polar.sh",
-      "brand": "Polar",
-      "sector": "Developer Commerce",
-      "region": "SE/Global",
-      "score": 100,
-      "has_ucp": true,
-      "ucp_version": "2026-08-25",
-      "has_llms_txt": true,
-      "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "ridge.com",
@@ -215,7 +233,9 @@
       "ucp_version": "2026-08-25",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "chewy.com",
@@ -227,7 +247,9 @@
       "ucp_version": "2026-01-23",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "hexclad.com",
@@ -239,7 +261,9 @@
       "ucp_version": "2026-08-25",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "ikea.com",
@@ -251,7 +275,9 @@
       "ucp_version": "2026-04-08",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "adyen.com",
@@ -263,7 +289,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "apify.com",
@@ -275,7 +303,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "bigcommerce.com",
@@ -287,7 +317,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "cloudflare.com",
@@ -298,8 +330,10 @@
       "has_ucp": false,
       "ucp_version": "",
       "has_llms_txt": true,
-      "has_a2a": false,
-      "blocked_ai_bots": []
+      "has_a2a": true,
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "cohere.com",
@@ -311,7 +345,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "cursor.com",
@@ -323,7 +359,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "datadoghq.com",
@@ -335,7 +373,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "etsy.com",
@@ -347,7 +387,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "github.com",
@@ -359,7 +401,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "hubspot.com",
@@ -371,7 +415,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "klaviyo.com",
@@ -383,7 +429,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "linear.app",
@@ -395,7 +443,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "mediamarkt.de",
@@ -407,7 +457,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "mistral.ai",
@@ -419,7 +471,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "n8n.io",
@@ -431,7 +485,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "netlify.com",
@@ -443,7 +499,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "notion.so",
@@ -455,7 +513,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "otto.de",
@@ -467,7 +527,23 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
+    },
+    {
+      "domain": "polar.sh",
+      "brand": "Polar",
+      "sector": "Developer Commerce",
+      "region": "SE/Global",
+      "score": 55,
+      "has_ucp": false,
+      "ucp_version": "",
+      "has_llms_txt": true,
+      "has_a2a": false,
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "postman.com",
@@ -479,7 +555,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "render.com",
@@ -491,7 +569,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "replicate.com",
@@ -503,7 +583,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "samsung.com",
@@ -515,7 +597,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "sentry.io",
@@ -527,7 +611,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "shopify.com",
@@ -539,7 +625,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "squarespace.com",
@@ -551,7 +639,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "stripe.com",
@@ -563,7 +653,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "supabase.com",
@@ -575,7 +667,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "target.com",
@@ -587,7 +681,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "vercel.com",
@@ -599,7 +695,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "vuoriclothing.com",
@@ -611,7 +709,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "webflow.com",
@@ -623,7 +723,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "wix.com",
@@ -635,7 +737,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "woocommerce.com",
@@ -647,7 +751,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "zalando.de",
@@ -659,7 +765,9 @@
       "ucp_version": "",
       "has_llms_txt": true,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "adidas.com",
@@ -671,7 +779,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "anthropic.com",
@@ -683,7 +793,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "apple.com",
@@ -695,7 +807,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "argos.co.uk",
@@ -707,7 +821,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "asos.com",
@@ -719,7 +835,14 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": true,
+      "unavailable": [
+        "ucp",
+        "llms.txt",
+        "robots.txt",
+        "a2a"
+      ]
     },
     {
       "domain": "bestbuy.com",
@@ -731,7 +854,14 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": true,
+      "unavailable": [
+        "ucp",
+        "llms.txt",
+        "robots.txt",
+        "a2a"
+      ]
     },
     {
       "domain": "bol.com",
@@ -743,7 +873,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "bombas.com",
@@ -755,7 +887,14 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": true,
+      "unavailable": [
+        "ucp",
+        "llms.txt",
+        "robots.txt",
+        "a2a"
+      ]
     },
     {
       "domain": "boohoo.com",
@@ -767,7 +906,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "booking.com",
@@ -779,7 +920,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "boots.com",
@@ -791,7 +934,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "cdiscount.com",
@@ -803,7 +948,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "coolblue.nl",
@@ -815,7 +962,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "costco.com",
@@ -827,7 +976,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "decathlon.fr",
@@ -839,7 +990,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "doordash.com",
@@ -851,7 +1004,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "elcorteingles.es",
@@ -863,7 +1018,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "fnac.com",
@@ -875,7 +1032,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "gitlab.com",
@@ -887,7 +1046,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "hm.com",
@@ -899,7 +1060,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "homedepot.com",
@@ -911,7 +1074,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "huggingface.co",
@@ -923,7 +1088,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "johnlewis.com",
@@ -935,7 +1102,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "klarna.com",
@@ -947,7 +1116,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "lululemon.com",
@@ -959,7 +1130,14 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": true,
+      "unavailable": [
+        "ucp",
+        "llms.txt",
+        "robots.txt",
+        "a2a"
+      ]
     },
     {
       "domain": "marksandspencer.com",
@@ -971,7 +1149,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "nike.com",
@@ -983,7 +1163,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "openai.com",
@@ -995,7 +1177,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "patagonia.com",
@@ -1007,7 +1191,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "perplexity.ai",
@@ -1019,7 +1205,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "rei.com",
@@ -1031,7 +1219,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "ruggable.com",
@@ -1043,7 +1233,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "sephora.com",
@@ -1055,7 +1247,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "sony.com",
@@ -1067,7 +1261,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "ulta.com",
@@ -1079,7 +1275,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "uniqlo.com",
@@ -1091,7 +1289,14 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": true,
+      "unavailable": [
+        "ucp",
+        "llms.txt",
+        "robots.txt",
+        "a2a"
+      ]
     },
     {
       "domain": "walmart.com",
@@ -1103,7 +1308,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "warbyparker.com",
@@ -1115,7 +1322,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "wayfair.com",
@@ -1127,7 +1336,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "zara.com",
@@ -1139,7 +1350,9 @@
       "ucp_version": "",
       "has_llms_txt": false,
       "has_a2a": false,
-      "blocked_ai_bots": []
+      "blocked_ai_bots": [],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "thomann.de",
@@ -1153,7 +1366,9 @@
       "has_a2a": false,
       "blocked_ai_bots": [
         "gptbot"
-      ]
+      ],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "airbnb.com",
@@ -1168,7 +1383,9 @@
       "blocked_ai_bots": [
         "claudebot",
         "gptbot"
-      ]
+      ],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "amazon.com",
@@ -1186,7 +1403,9 @@
         "gptbot",
         "oai-searchbot",
         "perplexitybot"
-      ]
+      ],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "canva.com",
@@ -1202,7 +1421,9 @@
         "anthropic-ai",
         "claudebot",
         "gptbot"
-      ]
+      ],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "ebay.com",
@@ -1219,7 +1440,9 @@
         "claudebot",
         "gptbot",
         "perplexitybot"
-      ]
+      ],
+      "partial": false,
+      "unavailable": []
     },
     {
       "domain": "figma.com",
@@ -1235,7 +1458,9 @@
         "claudebot",
         "google-extended",
         "gptbot"
-      ]
+      ],
+      "partial": false,
+      "unavailable": []
     }
   ]
 }
