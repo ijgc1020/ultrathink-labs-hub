@@ -1,9 +1,14 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Ultrathink Labs Global Edge Data, Google UCP & EU Compliance API",
-    "version": "3.2.0",
-    "description": "38 sub-second Cloudflare Edge API endpoints & 36 Remote MCP tools covering EU EN 16931 e-invoicing, EUDR TRACES & Sentinel-2, CBAM, DPP, GPSR, EPR, BFSG/DSGVO, Google UCP/A2A/llms.txt Top-100 benchmarks, US/UK HTS tariffs, global GTIN recalls, and sovereign EU/Asia/US registries."
+    "title": "Ultrathink Labs Global Edge Data, Google UCP, EU Compliance & x402 v2 Agent Decision API",
+    "version": "4.4.1",
+    "contact": {
+      "name": "Ultrathink Labs",
+      "email": "ijgc1020pr@gmail.com",
+      "url": "https://eurocompliancestudio.com"
+    },
+    "description": "50 REST endpoints with five free demos and six x402 v2 routes. Explore SEC filings, market data, public registries and document checks. The MCP server offers 41 tools."
   },
   "servers": [
     {
@@ -11,7 +16,1422 @@
     }
   ],
   "components": {
+    "schemas": {
+      "TokenResult": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "latency_ms": {
+            "type": "number"
+          },
+          "cache_status": {
+            "type": "string"
+          },
+          "timestamp_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "receipt_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Response digest. Check PAYMENT-RESPONSE for settlement."
+          },
+          "schema_version": {
+            "type": "string"
+          },
+          "fields_guaranteed": {
+            "type": "boolean"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "CLEAR",
+              "WARN",
+              "AVOID"
+            ]
+          },
+          "source_status": {
+            "type": "object",
+            "properties": {
+              "dexscreener": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ok",
+                      "partial",
+                      "unavailable",
+                      "empty",
+                      "not_applicable"
+                    ]
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "upstream_status": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "status",
+                  "reason",
+                  "upstream_status"
+                ]
+              },
+              "goplus": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ok",
+                      "partial",
+                      "unavailable",
+                      "empty",
+                      "not_applicable"
+                    ]
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "upstream_status": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "status",
+                  "reason",
+                  "upstream_status"
+                ]
+              },
+              "rugcheck": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ok",
+                      "partial",
+                      "unavailable",
+                      "empty",
+                      "not_applicable"
+                    ]
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "upstream_status": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "status",
+                  "reason",
+                  "upstream_status"
+                ]
+              }
+            },
+            "required": [
+              "dexscreener",
+              "goplus",
+              "rugcheck"
+            ]
+          },
+          "chain": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "safety_score": {
+            "type": "integer"
+          },
+          "sources_checked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hard_vetoes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "provider",
+          "engine",
+          "verdict",
+          "source_status",
+          "partial",
+          "chain",
+          "address",
+          "safety_score"
+        ]
+      },
+      "FeedResult": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "coverage": {
+            "type": "object",
+            "properties": {
+              "checked": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "unavailable": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "source_issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "GOOGLE_NEWS",
+                    "SUBSTACK"
+                  ]
+                },
+                "source_index": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "guidance": {
+                  "type": "string"
+                },
+                "upstream_status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "retry_after_seconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 86400
+                }
+              },
+              "required": [
+                "source",
+                "source_index",
+                "reason",
+                "guidance"
+              ]
+            }
+          }
+        },
+        "required": [
+          "count",
+          "data"
+        ]
+      },
+      "FeedError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "upstream_status": {
+            "type": "integer"
+          },
+          "retry_after_seconds": {
+            "type": "integer"
+          },
+          "source_issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "GOOGLE_NEWS",
+                    "SUBSTACK"
+                  ]
+                },
+                "source_index": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "guidance": {
+                  "type": "string"
+                },
+                "upstream_status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "retry_after_seconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 86400
+                }
+              },
+              "required": [
+                "source",
+                "source_index",
+                "reason",
+                "guidance"
+              ]
+            }
+          },
+          "search_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "code"
+        ]
+      },
+      "BaseDuty": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "partial": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "origin_country": {
+                  "type": "string"
+                },
+                "origin_defaulted": {
+                  "type": "boolean"
+                },
+                "destination": {
+                  "type": "string"
+                },
+                "estimate_available": {
+                  "type": "boolean"
+                },
+                "estimate_scope": {
+                  "type": "string",
+                  "const": "base_duty_only"
+                },
+                "partial_reason": {
+                  "type": "string"
+                },
+                "valuation_assumption": {
+                  "type": "string"
+                },
+                "estimate_status": {
+                  "type": "string",
+                  "enum": [
+                    "user_scenario",
+                    "base_estimate",
+                    "column_2_origin",
+                    "code_required",
+                    "unsupported_origin",
+                    "special_chapter",
+                    "schedule_unconfirmed",
+                    "no_unique_match",
+                    "uk_rate_required",
+                    "rate_unavailable"
+                  ]
+                },
+                "rate_source": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "breakdown_usd": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "base_duty_usd": {
+                      "type": "number"
+                    },
+                    "applied_base_rate_pct": {
+                      "type": "number"
+                    },
+                    "subtotal_usd": {
+                      "type": "number"
+                    },
+                    "total_landed_cost_usd": {
+                      "type": "null"
+                    }
+                  }
+                },
+                "hts_validation": {
+                  "type": "object",
+                  "properties": {
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "official_url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "origin_country",
+                "origin_defaulted",
+                "estimate_available",
+                "estimate_status",
+                "estimate_scope",
+                "breakdown_usd"
+              ]
+            }
+          }
+        },
+        "required": [
+          "count",
+          "partial",
+          "data"
+        ]
+      },
+      "DecisionResult": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "latency_ms": {
+            "type": "number"
+          },
+          "cache_status": {
+            "type": "string"
+          },
+          "timestamp_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "receipt_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Response digest. Check PAYMENT-RESPONSE for settlement."
+          },
+          "schema_version": {
+            "type": "string"
+          },
+          "fields_guaranteed": {
+            "type": "boolean"
+          },
+          "partial": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "provider",
+          "engine",
+          "timestamp_utc",
+          "receipt_sha256"
+        ]
+      },
+      "Form4Error": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "upstream_status": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "error",
+          "code"
+        ]
+      },
+      "Form4Scan": {
+        "type": "object",
+        "properties": {
+          "filings_requested": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 40
+          },
+          "filings_checked": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 40,
+            "description": "Distinct accessions inspected before purchase and amount filters."
+          },
+          "atom_entries": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "unique_filings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "amendments_checked": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "with_purchases": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "below_threshold": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "min_usd": {
+            "type": "number"
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "False if the available feed did not cover the requested scan."
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "newest_entry_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "filings_requested",
+          "filings_checked",
+          "atom_entries",
+          "unique_filings",
+          "amendments_checked",
+          "with_purchases",
+          "below_threshold",
+          "min_usd",
+          "complete",
+          "checked_at",
+          "newest_entry_at"
+        ]
+      },
+      "Form4Purchases": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "latency_ms": {
+            "type": "number"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/Form4Scan"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "accession": {
+                  "type": "string"
+                },
+                "form_type": {
+                  "type": "string",
+                  "enum": [
+                    "4",
+                    "4/A"
+                  ]
+                },
+                "ticker": {
+                  "type": "string"
+                },
+                "issuer_name": {
+                  "type": "string"
+                },
+                "issuer_cik": {
+                  "type": "string"
+                },
+                "insider_name": {
+                  "type": "string"
+                },
+                "insider_role": {
+                  "type": "string"
+                },
+                "reporting_owner_names": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Names on this filing. A joint report can name more than one owner."
+                },
+                "filing_url": {
+                  "type": "string",
+                  "format": "uri",
+                  "description": "SEC filing index for this transaction or filing total."
+                },
+                "purchase_transactions": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "transaction_code": {
+                  "type": "string",
+                  "const": "P"
+                },
+                "transaction_date": {
+                  "type": "string",
+                  "description": "A single shared date or an empty string. See transaction_dates for multiple dates."
+                },
+                "transaction_dates": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "security_count": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "security_title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "mixed_security_classes": {
+                  "type": "boolean",
+                  "description": "If true, use securities for shares and prices. Combining these across classes would be misleading."
+                },
+                "shares_bought": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "total_usd": {
+                  "type": "number",
+                  "description": "Total for all qualifying Code P purchases in this filing."
+                },
+                "price_per_share_usd": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Share-weighted price in USD for one security class. Null when there are multiple classes."
+                },
+                "securities": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "purchase_transactions": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "transaction_code": {
+                        "type": "string",
+                        "const": "P"
+                      },
+                      "transaction_date": {
+                        "type": "string",
+                        "description": "A single shared date or an empty string. See transaction_dates for multiple dates."
+                      },
+                      "transaction_dates": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "date"
+                        }
+                      },
+                      "security_title": {
+                        "type": "string"
+                      },
+                      "shares_bought": {
+                        "type": "number"
+                      },
+                      "total_usd": {
+                        "type": "number"
+                      },
+                      "price_per_share_usd": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "count",
+          "data",
+          "scan"
+        ]
+      },
+      "SecResult": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "latency_ms": {
+            "type": "number"
+          },
+          "cache_status": {
+            "type": "string"
+          },
+          "timestamp_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "receipt_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Response digest. Check PAYMENT-RESPONSE for settlement."
+          },
+          "schema_version": {
+            "type": "string"
+          },
+          "fields_guaranteed": {
+            "type": "boolean"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "verdict": {
+            "type": "string",
+            "description": "Research label. Review risk flags and source coverage independently."
+          },
+          "signal_score": {
+            "type": "integer"
+          },
+          "risk_flags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bull_flags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sources_checked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "company": {
+            "type": "object",
+            "properties": {
+              "ticker": {
+                "type": "string"
+              },
+              "cik": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "fundamentals": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string"
+              },
+              "period_end": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "latest_annual_report_date": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "xbrl_data_stale": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "xbrl_filing_lag_days": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "revenue_latest_usd": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "operating_margin_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "cluster_summary": {
+            "type": "object",
+            "properties": {
+              "filings_parsed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "filings_unavailable": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "scope": {
+                "type": "string"
+              },
+              "filing_limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10
+              },
+              "filings_with_amendments": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Amended filings in this sample. Check for repeated transactions."
+              },
+              "transactions_parsed": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Transaction rows before filters."
+              },
+              "transactions_returned": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Rows returned in insider_trades after filters."
+              },
+              "totals_scope": {
+                "type": "string"
+              },
+              "noise_transactions_filtered": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "derivative_transactions_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "open_market_buy_count": {
+                "type": "integer"
+              },
+              "open_market_sell_count": {
+                "type": "integer"
+              },
+              "open_market_buy_usd": {
+                "type": "number"
+              },
+              "open_market_sell_usd": {
+                "type": "number"
+              },
+              "net_insider_usd": {
+                "type": "number"
+              },
+              "unique_buyers": {
+                "type": "integer"
+              },
+              "unique_sellers": {
+                "type": "integer"
+              },
+              "cluster_buy_signal": {
+                "type": "boolean"
+              },
+              "insider_buy_sell_ratio": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "insider_trades": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ticker": {
+                  "type": "string",
+                  "description": "Symbol reported in the filing. Can differ from company.ticker for multiple share classes."
+                },
+                "name": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "reporting_owner_names": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Names on this filing. A joint report can name more than one owner."
+                },
+                "form_type": {
+                  "type": "string",
+                  "enum": [
+                    "4",
+                    "4/A",
+                    "5",
+                    "5/A"
+                  ]
+                },
+                "filing_row": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "One-based position in the filing before filtering."
+                },
+                "table": {
+                  "type": "string",
+                  "enum": [
+                    "non_derivative",
+                    "derivative"
+                  ]
+                },
+                "security_title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "transaction_code": {
+                  "type": "string"
+                },
+                "transaction_type": {
+                  "type": "string"
+                },
+                "acquired_disposed": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "A",
+                    "D",
+                    null
+                  ]
+                },
+                "transaction_date": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date"
+                },
+                "transaction_shares": {
+                  "type": "number"
+                },
+                "transaction_price_per_share": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Null means unknown. A reported zero stays zero."
+                },
+                "transaction_value_usd": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Rounded to cents per row. Aggregate values round after summing."
+                },
+                "shares_owned_after": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "filing_url": {
+                  "type": "string",
+                  "format": "uri",
+                  "description": "SEC filing index for this transaction or filing total."
+                },
+                "filing_date": {
+                  "type": "string",
+                  "format": "date"
+                }
+              }
+            }
+          },
+          "recent_8k_events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "form": {
+                  "type": "string"
+                },
+                "filing_date": {
+                  "type": "string"
+                },
+                "filing_url": {
+                  "type": "string"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "item_402_restatement_risk": {
+            "type": "boolean"
+          },
+          "activist_13d_13g": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "form": {
+                  "type": "string"
+                },
+                "filing_date": {
+                  "type": "string"
+                },
+                "filing_url": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "federal_contracts_12m": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer"
+              },
+              "top5_awards_usd": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "required": [
+          "provider",
+          "engine",
+          "verdict",
+          "signal_score",
+          "company",
+          "fundamentals",
+          "cluster_summary",
+          "insider_trades",
+          "recent_8k_events",
+          "item_402_restatement_risk",
+          "activist_13d_13g",
+          "federal_contracts_12m",
+          "bull_flags",
+          "risk_flags",
+          "sources_checked",
+          "receipt_sha256",
+          "schema_version",
+          "fields_guaranteed",
+          "timestamp_utc"
+        ]
+      },
+      "Challenge": {
+        "type": "object",
+        "properties": {
+          "x402Version": {
+            "type": "integer",
+            "const": 2
+          },
+          "error": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "mimeType": {
+                "type": "string"
+              }
+            }
+          },
+          "accepts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "network": {
+                  "type": "string"
+                },
+                "scheme": {
+                  "type": "string",
+                  "const": "exact"
+                },
+                "asset": {
+                  "type": "string"
+                },
+                "payTo": {
+                  "type": "string"
+                },
+                "amount": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$",
+                  "description": "Atomic USDC units. 20000 equals 0.020 USDC."
+                },
+                "maxTimeoutSeconds": {
+                  "type": "integer"
+                },
+                "extra": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "scheme",
+                "network",
+                "asset",
+                "payTo",
+                "amount"
+              ]
+            }
+          },
+          "extensions": {
+            "type": "object",
+            "properties": {
+              "bazaar": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "required": [
+          "x402Version",
+          "accepts",
+          "resource"
+        ]
+      },
+      "DecisionError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "charged": {
+            "type": "boolean"
+          },
+          "settled": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_status": {
+            "type": "object",
+            "properties": {
+              "dexscreener": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ok",
+                      "partial",
+                      "unavailable",
+                      "empty",
+                      "not_applicable"
+                    ]
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "upstream_status": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "status",
+                  "reason",
+                  "upstream_status"
+                ]
+              },
+              "goplus": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ok",
+                      "partial",
+                      "unavailable",
+                      "empty",
+                      "not_applicable"
+                    ]
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "upstream_status": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "status",
+                  "reason",
+                  "upstream_status"
+                ]
+              },
+              "rugcheck": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ok",
+                      "partial",
+                      "unavailable",
+                      "empty",
+                      "not_applicable"
+                    ]
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "upstream_status": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "status",
+                  "reason",
+                  "upstream_status"
+                ]
+              }
+            },
+            "required": [
+              "dexscreener",
+              "goplus",
+              "rugcheck"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "SettlementUnknown": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "const": "SETTLEMENT_UNKNOWN"
+          },
+          "charged": {
+            "type": "null"
+          },
+          "settled": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "error",
+          "code",
+          "charged",
+          "settled"
+        ]
+      },
+      "DemoLimit": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "payment_required": {
+            "type": "boolean",
+            "const": true
+          },
+          "price_usdc": {
+            "type": "number"
+          },
+          "next_step": {
+            "type": "string"
+          },
+          "x402_endpoint": {
+            "type": "string",
+            "format": "uri",
+            "description": "Base route for a separate unsigned quote request."
+          },
+          "request_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Optional URL with normalized arguments. If absent, use the original arguments on x402_endpoint."
+          },
+          "request_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "x402_catalog": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "error",
+          "payment_required",
+          "x402_endpoint",
+          "request_fields",
+          "price_usdc"
+        ]
+      }
+    },
     "securitySchemes": {
+      "PaymentSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "PAYMENT-SIGNATURE",
+        "description": "Base64 x402 v2 authorization for a reviewed quote. Omit when requesting a quote."
+      },
       "ApiKeyAuth": {
         "type": "apiKey",
         "in": "header",
@@ -44,8 +1464,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
-        }
+        },
+        "security": []
       }
     },
     "/v1/ats-jobs": {
@@ -68,8 +1492,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "companies",
@@ -124,8 +1552,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "urls",
@@ -149,14 +1581,14 @@
     "/v1/google-news": {
       "get": {
         "operationId": "getGoogleNews",
-        "summary": "Google News Articles & Publishers",
+        "summary": "Google News articles and publishers. An omitted or empty q requests the NVIDIA example.",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Completed or partially covered feed.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/FeedResult"
                 }
               }
             }
@@ -166,8 +1598,27 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Source unavailable. Follow the guidance for each affected input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wait at least this many seconds when supplied.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "q",
@@ -209,7 +1660,8 @@
               "default": 15
             }
           }
-        ]
+        ],
+        "description": "Supply one to five search terms. Check partial and source_issues for missing inputs. source_index counts from zero. Respect provider limits."
       }
     },
     "/v1/enrich-domain": {
@@ -232,8 +1684,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "domains",
@@ -266,8 +1722,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "app_ids",
@@ -308,8 +1768,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "keywords",
@@ -350,8 +1814,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "stores",
@@ -378,11 +1846,11 @@
         "summary": "Substack Newsletter Archives",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Completed or partially covered feed.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/FeedResult"
                 }
               }
             }
@@ -392,8 +1860,27 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Source unavailable. Follow the guidance for each affected input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wait at least this many seconds when supplied.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "publications",
@@ -411,49 +1898,78 @@
               "default": 10
             }
           }
-        ]
+        ],
+        "description": "Supply one to three public publications. Check partial and source_issues for missing inputs. source_index counts from zero. Respect provider limits."
       }
     },
     "/v1/sec-form4-buys": {
       "get": {
         "operationId": "getSecForm4Buys",
-        "summary": "SEC EDGAR Form 4 Code-P Executive Cash Buys",
+        "summary": "SEC EDGAR Form 4 priced non-derivative purchases, including private transactions",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Purchase totals and scan coverage. A partial scan can return no matches.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Form4Purchases"
                 }
               }
             }
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid query. Check filings and min_usd.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Form4Error"
+                }
+              }
+            }
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "SEC filing source unavailable. Retry later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Form4Error"
+                }
+              }
+            }
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "min_usd",
             "in": "query",
+            "required": false,
             "schema": {
               "type": "number",
+              "minimum": 0,
+              "maximum": 100000000,
+              "multipleOf": 0.01,
               "default": 10000
-            }
+            },
+            "description": "Minimum total purchase value per filing in USD. Use at most two decimal places."
           },
           {
             "name": "filings",
             "in": "query",
+            "required": false,
             "schema": {
               "type": "integer",
+              "minimum": 1,
+              "maximum": 40,
               "default": 20
-            }
+            },
+            "description": "Number of distinct Form 4 or 4/A accessions to inspect."
           }
-        ]
+        ],
+        "description": "Scan up to 100 recent SEC Atom entries for distinct Form 4 and 4/A accessions. Each row sums priced non-derivative Code P purchases in one filing. Purchases can be private and amendments can repeat trades. Check scan.complete before interpreting a short or empty sample. If mixed_security_classes is true, read shares and prices from securities."
       }
     },
     "/v1/biotech-catalysts": {
@@ -476,8 +1992,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "condition",
@@ -517,8 +2037,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "symbols",
@@ -556,7 +2080,7 @@
     "/v1/tariff-hts-lookup": {
       "get": {
         "operationId": "lookupTariffHts",
-        "summary": "Post-De-Minimis 10-Digit USITC HTS & UK HMRC Tariff + Section 301 Lookup",
+        "summary": "Dated USITC tariff schedule and UK HMRC code search. Check edition, classification and Chapter 99 references.",
         "responses": {
           "200": {
             "description": "OK",
@@ -573,8 +2097,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "keyword",
@@ -627,8 +2155,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "countries",
@@ -666,7 +2198,7 @@
     "/v1/eu-kyb-registry": {
       "get": {
         "operationId": "queryEuLatamKyb",
-        "summary": "Pan-EU & LATAM KYB Registry (FR INSEE, PL Biala Lista, CZ ARES, NO Brreg, BR CNPJ, GLEIF LEI, EU VIES VAT)",
+        "summary": "Company registry or VAT lookup. Check the named source and its coverage, including any fallback to GLEIF.",
         "responses": {
           "200": {
             "description": "OK",
@@ -683,15 +2215,18 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "country",
             "in": "query",
             "schema": {
               "type": "string",
-              "default": "FR",
               "enum": [
                 "FR",
                 "PL",
@@ -706,8 +2241,7 @@
             "name": "q",
             "in": "query",
             "schema": {
-              "type": "string",
-              "default": "mistral"
+              "type": "string"
             }
           },
           {
@@ -732,7 +2266,8 @@
               "default": 10
             }
           }
-        ]
+        ],
+        "description": "Use q for a company search (registry default FR). For VIES, supply an issuer-prefixed VAT number or both vat_country and vat_number. Validation alone cannot establish a company identity. Supply each field once."
       }
     },
     "/v1/france-bodacc-events": {
@@ -755,8 +2290,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "q",
@@ -810,8 +2349,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "date",
@@ -858,8 +2401,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "q",
@@ -907,8 +2454,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "keyword",
@@ -949,8 +2500,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "q",
@@ -1011,8 +2566,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "url",
@@ -1028,7 +2587,7 @@
     "/v1/compliance-validate": {
       "post": {
         "operationId": "validateCompliancePayload",
-        "summary": "Deterministic EN 16931 XRechnung/Factur-X XML Validator & EU EUDR TRACES CSV/KML/GeoJSON Auto-Repairer",
+        "summary": "Review invoice XML structure and arithmetic or inspect EUDR geometry. Check the output before submission.",
         "responses": {
           "200": {
             "description": "OK",
@@ -1047,6 +2606,7 @@
             "description": "Unauthorized"
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "mode",
@@ -1081,7 +2641,7 @@
     "/v1/compliance-batch": {
       "post": {
         "operationId": "batchComplianceValidate",
-        "summary": "Pro Batch EN 16931 DATEV Export & EUDR GeoJSON Merger (Up to 25 Files, Pro API Key Required)",
+        "summary": "Pro Batch Invoice review CSV & EUDR GeoJSON Merger (Up to 25 Files, Pro API Key Required)",
         "responses": {
           "200": {
             "description": "OK",
@@ -1100,9 +2660,14 @@
             "description": "Unauthorized"
           },
           "402": {
-            "description": "Pro API Key Required"
+            "description": "Pro subscription required."
           }
         },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1135,8 +2700,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "url",
@@ -1169,8 +2738,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
-        }
+        },
+        "security": []
       }
     },
     "/v1/ucp-compare": {
@@ -1193,8 +2766,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "a",
@@ -1235,8 +2812,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "url",
@@ -1282,14 +2863,14 @@
     "/v1/import-duty-calc": {
       "get": {
         "operationId": "calculateImportDutyLandedCost",
-        "summary": "Validate 10-Digit HTS (catch Shopify CSV truncation), query live USITC/HMRC rates & calculate landed duty + Section 301 + MPF",
+        "summary": "Look up codes or estimate base duty. Supply base_rate_pct for a manual scenario. Excludes fees and additional tariffs.",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Base estimate, unverified user scenario or withheld result. Check estimate_status and warnings.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/BaseDuty"
                 }
               }
             }
@@ -1299,8 +2880,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "hts",
@@ -1319,9 +2904,22 @@
           {
             "name": "value_usd",
             "in": "query",
+            "required": true,
             "schema": {
               "type": "number",
-              "default": 1000
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1000000000000,
+              "multipleOf": 0.01
+            }
+          },
+          {
+            "name": "base_rate_pct",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000,
+              "multipleOf": 0.000001
             }
           },
           {
@@ -1329,7 +2927,10 @@
             "in": "query",
             "schema": {
               "type": "number",
-              "default": 0
+              "default": 0,
+              "minimum": 0,
+              "exclusiveMaximum": 1000000000000,
+              "multipleOf": 0.01
             }
           },
           {
@@ -1337,7 +2938,9 @@
             "in": "query",
             "schema": {
               "type": "integer",
-              "default": 10
+              "default": 10,
+              "minimum": 1,
+              "maximum": 1000000
             }
           },
           {
@@ -1360,7 +2963,8 @@
               ]
             }
           }
-        ]
+        ],
+        "description": "Specify one code or keyword. Origin defaults to CN. US estimates cover Column 1 general rates only and are withheld for Column 2 origins. For the UK, supply a verified percentage to model a manual scenario. No preferential rates, additional duties, fees or trade permissions are determined."
       }
     },
     "/v1/woo-ucp-pack": {
@@ -1383,8 +2987,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "url",
@@ -1435,12 +3043,48 @@
             "description": "Unauthorized"
           }
         },
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "productName": {
+                    "type": "string"
+                  },
+                  "sku": {
+                    "type": "string"
+                  },
+                  "gtin": {
+                    "type": "string"
+                  },
+                  "manufacturerName": {
+                    "type": "string"
+                  },
+                  "manufacturerAddress": {
+                    "type": "string"
+                  },
+                  "manufacturerEmail": {
+                    "type": "string"
+                  },
+                  "euRpName": {
+                    "type": "string"
+                  },
+                  "euRpAddress": {
+                    "type": "string"
+                  },
+                  "euRpEmail": {
+                    "type": "string"
+                  },
+                  "warnings": {
+                    "type": "string"
+                  },
+                  "ageGrade": {
+                    "type": "string"
+                  }
+                }
               }
             }
           }
@@ -1469,6 +3113,7 @@
             "description": "Unauthorized"
           }
         },
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -1508,6 +3153,7 @@
             "description": "Unauthorized"
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "commodity",
@@ -1565,12 +3211,95 @@
             "description": "Unauthorized"
           }
         },
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "required": [
+                  "cnCode",
+                  "originCountry",
+                  "massTonnes"
+                ],
+                "properties": {
+                  "cnCode": {
+                    "type": "string"
+                  },
+                  "originCountry": {
+                    "type": "string"
+                  },
+                  "importerName": {
+                    "type": "string"
+                  },
+                  "importerEori": {
+                    "type": "string"
+                  },
+                  "reportingQuarter": {
+                    "type": "string"
+                  },
+                  "massTonnes": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9]+([.][0-9]{1,4})?$"
+                      }
+                    ]
+                  },
+                  "directSeeOverride": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9]+([.][0-9]{1,6})?$"
+                      }
+                    ]
+                  },
+                  "indirectSeeOverride": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9]+([.][0-9]{1,6})?$"
+                      }
+                    ]
+                  },
+                  "carbonPricePaidEurPerT": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9]+([.][0-9]{1,2})?$"
+                      }
+                    ]
+                  },
+                  "euEtsPriceEurPerT": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9]+([.][0-9]{1,2})?$"
+                      }
+                    ]
+                  }
+                }
               }
             }
           }
@@ -1599,12 +3328,79 @@
             "description": "Unauthorized"
           }
         },
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "required": [
+                  "gtin"
+                ],
+                "properties": {
+                  "productName": {
+                    "type": "string"
+                  },
+                  "brand": {
+                    "type": "string"
+                  },
+                  "gtin": {
+                    "type": "string"
+                  },
+                  "serial": {
+                    "type": "string"
+                  },
+                  "domain": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "countryOfOrigin": {
+                    "type": "string"
+                  },
+                  "carbonFootprintKg": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9]+([.][0-9]{1,6})?$"
+                      }
+                    ]
+                  },
+                  "recycledContentPct": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9]+([.][0-9]{1,4})?$"
+                      }
+                    ]
+                  },
+                  "repairabilityScore": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9]+([.][0-9]{1,4})?$"
+                      }
+                    ]
+                  },
+                  "sparePartsYears": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
               }
             }
           }
@@ -1614,7 +3410,7 @@
     "/v1/einvoice-generate": {
       "post": {
         "operationId": "generateEn16931Invoice",
-        "summary": "Generate Self-Validated UBL 2.1 XRechnung 3.0.2 or CII Factur-X 1.0 XML (Supports § 19 UStG & FR Art. 293 B)",
+        "summary": "Generate and Check Draft UBL 2.1 XRechnung 3.0.2 or CII Factur-X 1.0 XML (Supports § 19 UStG & FR Art. 293 B)",
         "responses": {
           "200": {
             "description": "OK",
@@ -1633,12 +3429,122 @@
             "description": "Unauthorized"
           }
         },
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "required": [
+                  "invoiceNumber",
+                  "issueDate",
+                  "sellerName",
+                  "buyerName",
+                  "items"
+                ],
+                "description": "Supply buyerReference for XRechnung. Provide vatRatePct for standard VAT, zero or omit for exempt invoices. Reject unsupported data instead of truncating it.",
+                "properties": {
+                  "invoiceNumber": {
+                    "type": "string"
+                  },
+                  "sellerName": {
+                    "type": "string"
+                  },
+                  "sellerVat": {
+                    "type": "string"
+                  },
+                  "sellerIban": {
+                    "type": "string"
+                  },
+                  "buyerName": {
+                    "type": "string"
+                  },
+                  "buyerReference": {
+                    "type": "string"
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "issueDate": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "xrechnung",
+                      "factur-x"
+                    ]
+                  },
+                  "taxScheme": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "kleinunternehmer_de",
+                      "franchise_tva_fr"
+                    ]
+                  },
+                  "vatRatePct": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9]+([.][0-9]{1,2})?$"
+                      }
+                    ],
+                    "maximum": 30
+                  },
+                  "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "description",
+                        "qty",
+                        "unitPrice"
+                      ],
+                      "properties": {
+                        "description": {
+                          "type": "string"
+                        },
+                        "unitCode": {
+                          "type": "string"
+                        },
+                        "qty": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^[0-9]+([.][0-9]{1,6})?$"
+                            }
+                          ]
+                        },
+                        "unitPrice": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^[0-9]+([.][0-9]{1,6})?$"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -1665,8 +3571,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Required source unavailable. Retry later."
           }
         },
+        "security": [],
         "parameters": [
           {
             "name": "domain",
@@ -1682,7 +3592,7 @@
     "/v1/cpsc-cpc": {
       "post": {
         "operationId": "generateCpscCpc",
-        "summary": "Generate 7-Element US CPSC Children's Product Certificate (16 CFR 1110) & CPSIA Sec. 103 Tracking Label",
+        "summary": "Prepare Draft US CPSC Children's Product Certificate (16 CFR 1110) & CPSIA Sec. 103 Tracking Label",
         "responses": {
           "200": {
             "description": "OK",
@@ -1701,12 +3611,61 @@
             "description": "Unauthorized"
           }
         },
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "description": "Draft only. Include all applicable evidence to enable a tracking label. Laboratory status is not verified.",
+                "properties": {
+                  "productName": {
+                    "type": "string"
+                  },
+                  "sku": {
+                    "type": "string"
+                  },
+                  "ageRange": {
+                    "type": "string"
+                  },
+                  "batchCode": {
+                    "type": "string"
+                  },
+                  "importerName": {
+                    "type": "string"
+                  },
+                  "importerAddress": {
+                    "type": "string"
+                  },
+                  "importerPhoneEmail": {
+                    "type": "string"
+                  },
+                  "recordsCustodian": {
+                    "type": "string"
+                  },
+                  "mfgDateLocation": {
+                    "type": "string"
+                  },
+                  "testDateLocation": {
+                    "type": "string"
+                  },
+                  "laboratoryName": {
+                    "type": "string"
+                  },
+                  "laboratoryAddress": {
+                    "type": "string"
+                  },
+                  "laboratoryContact": {
+                    "type": "string"
+                  },
+                  "citations": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             }
           }
@@ -1735,6 +3694,7 @@
             "description": "Unauthorized"
           }
         },
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -1745,6 +3705,1202 @@
             }
           }
         }
+      }
+    },
+    "/v1/x402/catalog": {
+      "get": {
+        "operationId": "getX402Catalog",
+        "summary": "Machine-Readable Dual-Chain (Base + Solana USDC) x402 v2 Discovery Catalog & Bazaar Schemas",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/x402/equity-dd": {
+      "get": {
+        "operationId": "getX402EquityDd",
+        "summary": "SEC annual facts, ownership filings, 8-K events and federal award matches · 0.020 USDC",
+        "responses": {
+          "200": {
+            "description": "JSON record. Check source status and partial coverage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecResult"
+                }
+              }
+            },
+            "headers": {
+              "PAYMENT-RESPONSE": {
+                "description": "Settlement receipt when paid via x402. Absent with Pro access.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request. Correct the input before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Unsigned quote or rejected authorization. Inspect the challenge before proceeding.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Challenge"
+                }
+              }
+            },
+            "headers": {
+              "PAYMENT-REQUIRED": {
+                "description": "x402 v2 payment challenge. Review the network, asset, amount and payee.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Settlement outcome unknown. Reconcile before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementUnknown"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Verification or required data unavailable. Settlement skipped.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          }
+        },
+        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key or an authorized x402 v2 client on Base or Solana. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. The limit counts recent ownership filings. A filing may contain zero or many transactions. The transaction filter affects the trade list. Cluster totals use the full filing sample and include private P/S transactions. Omit unused filters. Name, date and cursor filters are unsupported.",
+        "parameters": [
+          {
+            "name": "ticker",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "US ticker symbol (e.g. NVDA, AAPL, AAPL-USD) or 10-digit SEC CIK.",
+            "example": "NVDA",
+            "required": true
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8,
+              "default": 5
+            },
+            "description": "Maximum recent SEC ownership filings (1-8). One filing can contain multiple transactions.",
+            "example": 1
+          },
+          {
+            "name": "transaction_type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Use one SEC code for an exact match, e.g. S for sales or F for tax withholding. Other text may match multiple descriptions."
+          },
+          {
+            "name": "form_type",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "4",
+                "4/A",
+                "5",
+                "5/A"
+              ]
+            },
+            "description": "Optional SEC form type filter."
+          }
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "PaymentSignature": []
+          },
+          {}
+        ],
+        "externalDocs": {
+          "url": "https://eurocompliancestudio.com/benchmarks",
+          "description": "Try SEC research, download a source-linked CSV and preview unsigned quotes"
+        }
+      }
+    },
+    "/v1/x402/insider-trades": {
+      "get": {
+        "operationId": "getX402InsiderTrades",
+        "summary": "SEC ownership filings, transaction rows and cluster totals · 0.020 USDC",
+        "responses": {
+          "200": {
+            "description": "JSON record. Check source status and partial coverage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecResult"
+                }
+              }
+            },
+            "headers": {
+              "PAYMENT-RESPONSE": {
+                "description": "Settlement receipt when paid via x402. Absent with Pro access.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request. Correct the input before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Unsigned quote or rejected authorization. Inspect the challenge before proceeding.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Challenge"
+                }
+              }
+            },
+            "headers": {
+              "PAYMENT-REQUIRED": {
+                "description": "x402 v2 payment challenge. Review the network, asset, amount and payee.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Settlement outcome unknown. Reconcile before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementUnknown"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Verification or required data unavailable. Settlement skipped.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          }
+        },
+        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key or an authorized x402 v2 client on Base or Solana. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. The limit counts recent ownership filings. A filing may contain zero or many transactions. The transaction filter affects the trade list. Cluster totals use the full filing sample and include private P/S transactions. Omit unused filters. Name, date and cursor filters are unsupported.",
+        "parameters": [
+          {
+            "name": "ticker",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "US ticker symbol (e.g. AAPL, NVDA, AAPL-USD) or CIK.",
+            "example": "AAPL",
+            "required": true
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10,
+              "default": 5
+            },
+            "description": "Maximum recent SEC ownership filings (1-10). One filing can contain multiple transactions.",
+            "example": 1
+          },
+          {
+            "name": "transaction_type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Use one SEC code for an exact match, e.g. S for sales or F for tax withholding. Other text may match multiple descriptions."
+          },
+          {
+            "name": "form_type",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "4",
+                "4/A",
+                "5",
+                "5/A"
+              ]
+            },
+            "description": "Optional SEC form filter."
+          }
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "PaymentSignature": []
+          },
+          {}
+        ],
+        "externalDocs": {
+          "url": "https://eurocompliancestudio.com/benchmarks",
+          "description": "Try SEC research, download a source-linked CSV and preview unsigned quotes"
+        }
+      }
+    },
+    "/v1/x402/prediction-edge": {
+      "get": {
+        "operationId": "getX402PredictionEdge",
+        "summary": "Polymarket depth, slippage estimates and indicative Kalshi comparison · 0.015 USDC",
+        "responses": {
+          "200": {
+            "description": "JSON record. Check source status and partial coverage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionResult"
+                }
+              }
+            },
+            "headers": {
+              "PAYMENT-RESPONSE": {
+                "description": "Settlement receipt when paid via x402. Absent with Pro access.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request. Correct the input before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Unsigned quote or rejected authorization. Inspect the challenge before proceeding.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Challenge"
+                }
+              }
+            },
+            "headers": {
+              "PAYMENT-REQUIRED": {
+                "description": "x402 v2 payment challenge. Review the network, asset, amount and payee.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Settlement outcome unknown. Reconcile before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementUnknown"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Verification or required data unavailable. Settlement skipped.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Keyword to find the highest-volume active Polymarket market (e.g. bitcoin, fed, trump).",
+            "example": "bitcoin"
+          },
+          {
+            "name": "slug",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Exact Polymarket market slug (overrides query)."
+          },
+          {
+            "name": "market_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Exact Polymarket Gamma market ID (overrides query)."
+          }
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "PaymentSignature": []
+          },
+          {}
+        ],
+        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key or an authorized x402 v2 client on Base or Solana. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. Use only one of slug and market_id."
+      }
+    },
+    "/v1/x402/token-verdict": {
+      "get": {
+        "operationId": "getX402TokenVerdict",
+        "summary": "Token risk and liquidity observations on supported chains · 0.020 USDC",
+        "responses": {
+          "200": {
+            "description": "JSON record. Check source status and partial coverage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResult"
+                }
+              }
+            },
+            "headers": {
+              "PAYMENT-RESPONSE": {
+                "description": "Settlement receipt when paid via x402. Absent with Pro access.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request. Correct the input before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Unsigned quote or rejected authorization. Inspect the challenge before proceeding.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Challenge"
+                }
+              }
+            },
+            "headers": {
+              "PAYMENT-REQUIRED": {
+                "description": "x402 v2 payment challenge. Review the network, asset, amount and payee.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Settlement outcome unknown. Reconcile before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementUnknown"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Verification or required data unavailable. Settlement skipped.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "address",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Token contract address (Solana base58 mint or EVM 0x40-hex address).",
+            "example": "So11111111111111111111111111111111111111112",
+            "required": true
+          },
+          {
+            "name": "chain",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "solana",
+                "base",
+                "ethereum",
+                "arbitrum",
+                "polygon",
+                "bsc"
+              ]
+            },
+            "description": "Target chain (auto-detected from address format if omitted).",
+            "example": "solana"
+          }
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "PaymentSignature": []
+          },
+          {}
+        ],
+        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key or an authorized x402 v2 client on Base or Solana. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. Check source_status for each provider. Incomplete contract, fee or required chain evidence prevents a CLEAR label. Token coverage failures do not settle."
+      }
+    },
+    "/v1/x402/company-compliance-dd": {
+      "get": {
+        "operationId": "getX402CompanyComplianceDd",
+        "summary": "Company or VAT lookup with optional website checks · 0.050 USDC",
+        "responses": {
+          "200": {
+            "description": "JSON record. Check source status and partial coverage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionResult"
+                }
+              }
+            },
+            "headers": {
+              "PAYMENT-RESPONSE": {
+                "description": "Settlement receipt when paid via x402. Absent with Pro access.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request. Correct the input before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Unsigned quote or rejected authorization. Inspect the challenge before proceeding.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Challenge"
+                }
+              }
+            },
+            "headers": {
+              "PAYMENT-REQUIRED": {
+                "description": "x402 v2 payment challenge. Review the network, asset, amount and payee.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Settlement outcome unknown. Reconcile before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementUnknown"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Verification or required data unavailable. Settlement skipped.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Company name, SIREN, LEI, or registration query.",
+            "example": "mistral"
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "FR",
+                "PL",
+                "CZ",
+                "NO",
+                "BR",
+                "GLOBAL"
+              ]
+            },
+            "description": "Registry searches default to FR. GLOBAL queries GLEIF LEI. Use vat_country for VIES.",
+            "example": "FR"
+          },
+          {
+            "name": "url",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Optional public HTTPS company website for live BFSG/DSGVO/UCP/A2A compliance audit.",
+            "example": "https://mistral.ai"
+          },
+          {
+            "name": "vat_country",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Optional 2-letter EU country code for live EU VIES VAT validation."
+          },
+          {
+            "name": "vat_number",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Use an issuer-prefixed EU VAT number or supply vat_country separately."
+          }
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "PaymentSignature": []
+          },
+          {}
+        ],
+        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key or an authorized x402 v2 client on Base or Solana. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. Supply q, url or vat_number. FR is the registry default only. For VIES, use an issuer-prefixed VAT number or both vat_country and vat_number."
+      }
+    },
+    "/v1/x402/web-extract": {
+      "get": {
+        "operationId": "getX402WebExtract",
+        "summary": "Extract Markdown and metadata from a public website · 0.015 USDC",
+        "responses": {
+          "200": {
+            "description": "JSON record. Check source status and partial coverage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionResult"
+                }
+              }
+            },
+            "headers": {
+              "PAYMENT-RESPONSE": {
+                "description": "Settlement receipt when paid via x402. Absent with Pro access.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request. Correct the input before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Unsigned quote or rejected authorization. Inspect the challenge before proceeding.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Challenge"
+                }
+              }
+            },
+            "headers": {
+              "PAYMENT-REQUIRED": {
+                "description": "x402 v2 payment challenge. Review the network, asset, amount and payee.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Settlement outcome unknown. Reconcile before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementUnknown"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Verification or required data unavailable. Settlement skipped.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Public HTTPS URL to fetch and convert to clean Markdown.",
+            "example": "https://eurocompliancestudio.com",
+            "required": true
+          },
+          {
+            "name": "max_chars",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 500,
+              "maximum": 50000,
+              "default": 12000
+            },
+            "description": "Maximum Markdown character length (500-50000).",
+            "example": 8000
+          }
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "PaymentSignature": []
+          },
+          {}
+        ],
+        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key or an authorized x402 v2 client on Base or Solana. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying."
+      }
+    },
+    "/v1/demo/equity-dd": {
+      "get": {
+        "operationId": "getDemoEquityDd",
+        "summary": "Free SEC filing sample for five tickers",
+        "responses": {
+          "200": {
+            "description": "JSON record. Check source status and partial coverage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request. Correct the input before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Outside the free demo. No PAYMENT-REQUIRED header. Request an unsigned quote on the indicated x402 route with the same arguments.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoLimit"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Demo data unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "parameters": [
+          {
+            "name": "ticker",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "NVDA",
+              "enum": [
+                "NVDA",
+                "AAPL",
+                "MSFT",
+                "GOOGL",
+                "TSLA",
+                "0001045810",
+                "0000320193",
+                "0000789019",
+                "0001652044",
+                "0001318605"
+              ]
+            },
+            "description": "US ticker symbol (e.g. NVDA, AAPL, AAPL-USD) or 10-digit SEC CIK.",
+            "example": "NVDA"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8,
+              "default": 5
+            },
+            "description": "Maximum recent SEC ownership filings (1-8). One filing can contain multiple transactions.",
+            "example": 1
+          },
+          {
+            "name": "transaction_type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Use one SEC code for an exact match, e.g. S for sales or F for tax withholding. Other text may match multiple descriptions."
+          },
+          {
+            "name": "form_type",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "4",
+                "4/A",
+                "5",
+                "5/A"
+              ]
+            },
+            "description": "Optional SEC form type filter."
+          }
+        ],
+        "description": "The limit counts recent ownership filings. A filing may contain zero or many transactions. The transaction filter affects the trade list. Cluster totals use the full filing sample and include private P/S transactions. Omit unused filters. Name, date and cursor filters are unsupported.",
+        "externalDocs": {
+          "url": "https://eurocompliancestudio.com/benchmarks",
+          "description": "Try SEC research, download a source-linked CSV and preview unsigned quotes"
+        }
+      }
+    },
+    "/v1/demo/prediction-edge": {
+      "get": {
+        "operationId": "getDemoPredictionEdge",
+        "summary": "Free market depth and slippage sample",
+        "responses": {
+          "200": {
+            "description": "JSON record. Check source status and partial coverage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request. Correct the input before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Outside the free demo. No PAYMENT-REQUIRED header. Request an unsigned quote on the indicated x402 route with the same arguments.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoLimit"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Demo data unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "bitcoin",
+              "enum": [
+                "bitcoin",
+                "btc",
+                "ethereum",
+                "eth",
+                "fed",
+                "ai"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/v1/demo/token-verdict": {
+      "get": {
+        "operationId": "getDemoTokenVerdict",
+        "summary": "Free token risk sample for wrapped SOL, Solana USDC, Base USDC and Base WETH",
+        "responses": {
+          "200": {
+            "description": "JSON record. Check source status and partial coverage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request. Correct the input before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Outside the free demo. No PAYMENT-REQUIRED header. Request an unsigned quote on the indicated x402 route with the same arguments.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoLimit"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Demo data unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "parameters": [
+          {
+            "name": "address",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "So11111111111111111111111111111111111111112",
+              "enum": [
+                "So11111111111111111111111111111111111111112",
+                "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+                "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+                "0x4200000000000000000000000000000000000006"
+              ]
+            }
+          },
+          {
+            "name": "chain",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "solana",
+                "base"
+              ]
+            }
+          }
+        ],
+        "description": "Leave both arguments out for wrapped SOL. When specifying a chain, also supply its matching address. Check source_status for each provider. Incomplete contract, fee or required chain evidence prevents a CLEAR label. Token coverage failures do not settle."
+      }
+    },
+    "/v1/demo/company-compliance-dd": {
+      "get": {
+        "operationId": "getDemoCompanyComplianceDd",
+        "summary": "Free company lookup sample",
+        "responses": {
+          "200": {
+            "description": "JSON record. Check source status and partial coverage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request. Correct the input before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Outside the free demo. No PAYMENT-REQUIRED header. Request an unsigned quote on the indicated x402 route with the same arguments.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoLimit"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Demo data unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "mistral",
+              "enum": [
+                "mistral",
+                "sap",
+                "spotify",
+                "eurocompliancestudio"
+              ]
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "FR",
+              "enum": [
+                "FR",
+                "PL",
+                "CZ",
+                "NO",
+                "BR",
+                "GLOBAL"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/v1/demo/web-extract": {
+      "get": {
+        "operationId": "getDemoWebExtract",
+        "summary": "Free extraction sample for eurocompliancestudio.com and example.com",
+        "responses": {
+          "200": {
+            "description": "JSON record. Check source status and partial coverage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request. Correct the input before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Outside the free demo. No PAYMENT-REQUIRED header. Request an unsigned quote on the indicated x402 route with the same arguments.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoLimit"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Demo data unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionError"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "https://eurocompliancestudio.com"
+            },
+            "description": "Public HTTPS URL to fetch and convert to clean Markdown.",
+            "example": "https://eurocompliancestudio.com"
+          },
+          {
+            "name": "max_chars",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 500,
+              "maximum": 12000,
+              "default": 6000
+            },
+            "description": "Maximum Markdown length in characters for the free REST sample.",
+            "example": 8000
+          }
+        ]
       }
     }
   }

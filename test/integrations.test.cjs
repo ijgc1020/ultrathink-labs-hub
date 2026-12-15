@@ -17,20 +17,61 @@ test('Postman examples cover every documented path and method once', () => {
     const p = '/' + request.url.path.join('/');
     assert.equal(target,'{{BASE_URL}}'+p);
     assert.equal(methods.get(p),request.method.toLowerCase(),p);
-    assert.ok(request.header.some(h=>h.key==='X-API-Key' && h.value==='{{ULTRATHINK_API_KEY}}'),p);
+    if (p.startsWith('/v1/demo/') || p.startsWith('/v1/x402/')) {
+      assert.equal(request.method,'GET',p);
+      assert.equal(request.auth?.type,'noauth',p);
+      assert.deepEqual(request.header,[],p);
+      assert.equal(request.body,undefined,p);
+      if (p.startsWith('/v1/x402/') && p!=='/v1/x402/catalog') {
+        assert.match(request.description,/HTTP 402/,p);
+        assert.ok(api.paths[p].get.responses['402'].headers['PAYMENT-REQUIRED'],p);
+      }
+    } else {
+      assert.ok(request.header.some(h=>h.key==='X-API-Key' && h.value==='{{ULTRATHINK_API_KEY}}'),p);
+    }
     if (request.method==='POST') {
       assert.ok(request.body.raw,p);
       const type = request.header.find(h=>h.key==='Content-Type')?.value;
       assert.ok(api.paths[p].post.requestBody.content[type],p+' '+type);
-      if (request.body.options?.raw?.language==='json') JSON.parse(request.body.raw);
+      if (type==='application/json') {
+        const body = JSON.parse(request.body.raw);
+        const schema = api.paths[p].post.requestBody.content[type].schema;
+        for (const field of schema.required || []) assert.ok(Object.hasOwn(body,field),p+' '+field);
+        if (p==='/v1/einvoice-generate') {
+          assert.match(body.issueDate,/^\d{4}-\d{2}-\d{2}$/);
+          assert.ok(body.buyerReference && body.vatRatePct>0);
+        }
+      }
     }
     if (request.method==='GET') {
-      const params = new Set(api.paths[p].get.parameters?.map(x=>x.name));
-      for (const q of request.url.query || []) assert.ok(params.has(q.key),p+' '+q.key);
+      const params = new Map((api.paths[p].get.parameters||[]).map(x=>[x.name,x]));
+      const values = new URL(request.url.raw.replace('{{BASE_URL}}',api.servers[0].url)).searchParams;
+      assert.deepEqual([...values],(request.url.query||[]).map(q=>[q.key,q.value]),p);
+      for (const q of request.url.query || []) {
+        const field=params.get(q.key);
+        assert.ok(field,p+' '+q.key);
+        if (field.schema.enum) assert.ok(field.schema.enum.includes(q.value),p+' '+q.key);
+      }
+      for (const [key,field] of params) if (field.required) assert.ok(values.get(key),p+' '+key);
     }
     methods.delete(p);
   }
   assert.deepEqual([...methods.keys()],[]);
+});
+
+test('Current gateway documentation and credential-free sample coverage',()=>{
+  const live='https://api.eurocompliancestudio.com/openapi.json';
+  const readme=fs.readFileSync(path.join(__dirname,'..','README.md'),'utf8');
+  assert.ok(readme.includes(live));
+  assert.ok(!readme.includes('](openapi.json)'));
+  assert.ok(collection.info.description.includes(live));
+  assert.ok(!collection.event && !collection.auth);
+  assert.equal(collection.item.filter(i=>i.request.url.path[1]==='demo').length,5);
+  assert.equal(collection.item.filter(i=>i.request.url.path[1]==='x402').length,7);
+  for(const item of collection.item){
+    assert.ok(!item.event && !item.request.event);
+    assert.doesNotMatch(item.request.url.raw,/api[_-]?key=|token=|payment-signature=|ULTRATHINK_API_KEY/i);
+  }
 });
 
 for (const [filename,workflow] of workflows) test(filename + ' is inactive, connected and contains no URL credentials', () => {

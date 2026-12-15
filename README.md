@@ -6,6 +6,7 @@
 
 | I need to | Start in the browser | Automate with |
 | --- | --- | --- |
+| Read SEC transactions | [Free preview and CSV](https://eurocompliancestudio.com/benchmarks?format=html) | [NVDA filing sample](https://api.eurocompliancestudio.com/v1/demo/equity-dd?ticker=NVDA&limit=5) |
 | Read an electronic invoice | [XRechnung viewer](https://eurocompliancestudio.com/xrechnung-viewer) · [Factur-X](https://eurocompliancestudio.com/factur-x-validateur) | `POST /v1/compliance-validate?mode=einvoice` |
 | Review a plot file | [CSV and KML converter](https://eurocompliancestudio.com/eudr-csv-kml-converter) | `POST /v1/compliance-validate?mode=eudr` |
 | Inspect commerce discovery files | [UCP validator](https://eurocompliancestudio.com/ucp-validator) · [llms.txt](https://eurocompliancestudio.com/llms-txt-generator) | `GET /v1/ucp-audit` |
@@ -24,15 +25,18 @@ The following request retrieves a stored benchmark. Inspect the metadata and tim
 curl --fail --silent --show-error 'https://api.eurocompliancestudio.com/v1/ucp-leaderboard'
 ```
 
-The response groups records in `data`. Here the first record contains `rows`. Other endpoints return one record for each result. Check the HTTP status, then review any item-level `error` before using the data. An empty list means no records were returned.
+The benchmark returns its rows in `data[0].rows`. The SEC preview returns a single record with `insider_trades`. Check the HTTP status, item-level errors and partial coverage before interpreting a result. A single filing can contain several transactions.
 
-- [Postman collection](postman_collection.json) includes one request per path in the [repository schema](openapi.json). Import it into a private workspace. Choose a single request, review the sample body and send only public or synthetic inputs.
-- [Deployed schema](https://api.eurocompliancestudio.com/openapi.json) describes the gateway. Use `X-API-Key` for a direct key when required. A successful HTTP response from `/v1/auth-check` still requires `valid` to be true for entitlement. Batch validation requires entitlement.
+- Use the [live OpenAPI schema](https://api.eurocompliancestudio.com/openapi.json) for current paths, parameters and response types. The repository keeps `openapi.json` as a compatibility snapshot for existing imports.
+- Import the [Postman collection](postman_collection.json) into a private workspace. Start with one free sample. Review inputs and send only public or synthetic data. The unsigned x402 examples request a price and expect HTTP 402. Leave credentials and payment helpers off those requests.
+- Use `X-API-Key` for a direct key when required. A successful HTTP response from `/v1/auth-check` still requires `valid` to be true for entitlement. Batch validation requires entitlement.
 - [RapidAPI](https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrathink-edge-data-seo-geo-api/pricing) uses its own proxy and credentials. Keep those separate from direct gateway keys.
 
 ## Build an n8n workflow
 
-The [community node](https://github.com/ijgc1020/n8n-nodes-ultrathink-data) exposes gateway requests through the node editor. The [workflow examples](n8n_templates) use built-in HTTP and Code nodes. They can be imported separately.
+On self-hosted n8n, install [n8n-nodes-ultrathink-data@2.2.0](https://www.npmjs.com/package/n8n-nodes-ultrathink-data). Pick **Ultrathink Public Data** and run **Get the UCP Benchmark** with a manual trigger. This reads the saved benchmark without a key. Check its observation date before using the rows. [Import the inactive example](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/blob/v2.2.0/examples/public-benchmark.json).
+
+For a custom gateway or a saved API key, use **Ultrathink Data Intelligence**. The [workflow examples](n8n_templates) below use built-in HTTP and Code nodes and can be imported separately.
 
 1. Import a workflow and leave it inactive. Inspect its trigger, timezone and sample inputs. For a local dry run, pin sample data at the input to the Code node and execute only that node.
 2. For the storefront, website, tender and other templates that request Header Auth, select a saved **Header Auth** credential on the Apify step. Use the `Authorization` header and a bearer token in n8n's credential manager. Keep credentials out of URLs and exported files.
@@ -65,4 +69,6 @@ Use this entry with clients that accept an HTTP server URL. Review the requested
 
 ## Verify the examples
 
-Run `node --test test/integrations.test.cjs` with Node.js 20 or later. The suite validates the collection against the local API schema, checks workflow connections and exercises the storefront, website and comparison logic with local fixtures. It sends no HTTP requests.
+Run `node --test test/integrations.test.cjs` with Node.js 20 or later. The offline suite checks the Postman examples against the snapshot, checks workflow connections and exercises the storefront, website and comparison logic with fixtures.
+
+To compare the snapshot with the [live schema](https://api.eurocompliancestudio.com/openapi.json), run `node scripts/check-openapi.mjs`. It reads only the public schema. To refresh the local copy, run `node scripts/check-openapi.mjs --write`, review the changes and retest the examples.

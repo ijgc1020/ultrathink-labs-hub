@@ -2,7 +2,7 @@
   "info": {
     "name": "EuroCompliance Studio · Gateway requests",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Choose one request and inspect its example before sending. Set ULTRATHINK_API_KEY only in a private local environment. Batch validation requires an entitled account. The sample inputs are fictional and the outputs require review."
+    "description": "Read the current API contract at https://api.eurocompliancestudio.com/openapi.json. Run one example at a time. Use only public or synthetic inputs. Leave ULTRATHINK_API_KEY empty unless you need an entitled request. Keep any key in a private environment. The free demos, catalog and unsigned x402 quotes omit credentials. A 402 challenge is a price check. Do not attach a key, signature or payment helper to the quote examples."
   },
   "variable": [
     {
@@ -190,7 +190,7 @@
       }
     },
     {
-      "name": "US/UK 10-Digit HTS & Section 301 Landed Duty Calculator",
+      "name": "US or UK base duty estimate",
       "request": {
         "method": "GET",
         "header": [
@@ -235,7 +235,7 @@
             }
           ]
         },
-        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
+        "description": "Check estimate_status and warnings. A base-duty scenario excludes additional tariffs and fees. The full landed cost can be unavailable."
       }
     },
     {
@@ -548,7 +548,7 @@
       }
     },
     {
-      "name": "EU GPSR Storefront Safety Block Generator (POST)",
+      "name": "Prepare a GPSR storefront draft",
       "request": {
         "method": "POST",
         "header": [
@@ -575,7 +575,7 @@
             "gpsr-generator"
           ]
         },
-        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
+        "description": "Review any missing evidence and warnings before sharing the draft."
       }
     },
     {
@@ -665,14 +665,6 @@
               "value": "greenhouse:stripe,ashby:linear"
             },
             {
-              "key": "keywords",
-              "value": ""
-            },
-            {
-              "key": "remote_only",
-              "value": ""
-            },
-            {
               "key": "limit",
               "value": "20"
             }
@@ -682,7 +674,7 @@
       }
     },
     {
-      "name": "B2B Domain Emails, Phones, Socials & 35+ Tech Stack",
+      "name": "Domain contacts and technology signals",
       "request": {
         "method": "GET",
         "header": [
@@ -711,7 +703,7 @@
       }
     },
     {
-      "name": "Google News Real-Time Articles & Sentiment",
+      "name": "Google News articles and publishers",
       "request": {
         "method": "GET",
         "header": [
@@ -814,7 +806,7 @@
       }
     },
     {
-      "name": "Apple Podcasts Host Booking Emails & RSS Transcripts",
+      "name": "Podcast contact lookup",
       "request": {
         "method": "GET",
         "header": [
@@ -847,7 +839,7 @@
       }
     },
     {
-      "name": "Shopify Store Product Catalog, Pricing & App Stack",
+      "name": "Shopify products and prices",
       "request": {
         "method": "GET",
         "header": [
@@ -876,11 +868,11 @@
             }
           ]
         },
-        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
+        "description": "Check partial coverage and missing prices before comparing products."
       }
     },
     {
-      "name": "Substack Newsletter Archives & Engagement Velocity",
+      "name": "Substack newsletter archives",
       "request": {
         "method": "GET",
         "header": [
@@ -913,7 +905,7 @@
       }
     },
     {
-      "name": "SEC EDGAR Form 4 Code-P Executive Open-Market Cash Buys",
+      "name": "SEC Form 4 priced non-derivative Code P purchases",
       "request": {
         "method": "GET",
         "header": [
@@ -942,7 +934,7 @@
             }
           ]
         },
-        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
+        "description": "A filing can include private purchases. Review scan coverage when present and inspect amendments before combining totals."
       }
     },
     {
@@ -965,10 +957,6 @@
             "biotech-catalysts"
           ],
           "query": [
-            {
-              "key": "condition",
-              "value": ""
-            },
             {
               "key": "limit",
               "value": "15"
@@ -1258,18 +1246,18 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"invoiceNumber\": \"DEMO-001\",\n  \"format\": \"xrechnung\",\n  \"sellerName\": \"Example seller\",\n  \"buyerName\": \"Example buyer\",\n  \"items\": [\n    {\n      \"description\": \"Sample service\",\n      \"unitPrice\": 10,\n      \"qty\": 1\n    }\n  ]\n}",
+          "raw": "{\n  \"invoiceNumber\": \"DEMO-001\",\n  \"format\": \"xrechnung\",\n  \"sellerName\": \"Example seller\",\n  \"buyerName\": \"Example buyer\",\n  \"items\": [\n    {\n      \"description\": \"Sample service\",\n      \"unitPrice\": 10,\n      \"qty\": 1\n    }\n  ],\n  \"issueDate\": \"2026-12-01\",\n  \"buyerReference\": \"DEMO-BUYER-01\",\n  \"vatRatePct\": 19\n}",
           "options": {
             "raw": {
               "language": "json"
             }
           }
         },
-        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
+        "description": "Draft only. Review the totals and warnings, then run an external validator before submission."
       }
     },
     {
-      "name": "Review an unfinished certificate template",
+      "name": "Review an incomplete CPC draft",
       "request": {
         "method": "POST",
         "url": {
@@ -1301,7 +1289,365 @@
             }
           }
         },
-        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
+        "description": "Fictional input for review only. An incomplete draft is not a certificate."
+      }
+    },
+    {
+      "name": "x402 discovery catalog",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/x402/catalog",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "x402",
+            "catalog"
+          ]
+        },
+        "description": "Inspect available routes and prices without requesting an execution."
+      }
+    },
+    {
+      "name": "Free sample · SEC ownership filings",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/demo/equity-dd?ticker=NVDA&limit=5",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "demo",
+            "equity-dd"
+          ],
+          "query": [
+            {
+              "key": "ticker",
+              "value": "NVDA"
+            },
+            {
+              "key": "limit",
+              "value": "5"
+            }
+          ]
+        },
+        "description": "One filing may contain several transactions. Use https://eurocompliancestudio.com/benchmarks?format=html to preview and download CSV."
+      }
+    },
+    {
+      "name": "Free sample · Market depth",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/demo/prediction-edge?query=bitcoin",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "demo",
+            "prediction-edge"
+          ],
+          "query": [
+            {
+              "key": "query",
+              "value": "bitcoin"
+            }
+          ]
+        },
+        "description": "Use the supplied public example without credentials. Review coverage, upstream availability and timestamps."
+      }
+    },
+    {
+      "name": "Free sample · Token signals",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/demo/token-verdict?chain=solana&address=So11111111111111111111111111111111111111112",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "demo",
+            "token-verdict"
+          ],
+          "query": [
+            {
+              "key": "chain",
+              "value": "solana"
+            },
+            {
+              "key": "address",
+              "value": "So11111111111111111111111111111111111111112"
+            }
+          ]
+        },
+        "description": "Use the supplied public example without credentials. Review coverage, upstream availability and timestamps."
+      }
+    },
+    {
+      "name": "Free sample · Company lookup",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/demo/company-compliance-dd?q=mistral&country=FR",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "demo",
+            "company-compliance-dd"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "mistral"
+            },
+            {
+              "key": "country",
+              "value": "FR"
+            }
+          ]
+        },
+        "description": "Use the supplied public example without credentials. Review coverage, upstream availability and timestamps."
+      }
+    },
+    {
+      "name": "Free sample · Web extraction",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/demo/web-extract?url=https%3A%2F%2Feurocompliancestudio.com",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "demo",
+            "web-extract"
+          ],
+          "query": [
+            {
+              "key": "url",
+              "value": "https://eurocompliancestudio.com"
+            }
+          ]
+        },
+        "description": "Use the supplied public example without credentials. Review coverage, upstream availability and timestamps."
+      }
+    },
+    {
+      "name": "Unsigned quote · SEC ownership filings",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/x402/equity-dd?ticker=NVDA&limit=5",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "x402",
+            "equity-dd"
+          ],
+          "query": [
+            {
+              "key": "ticker",
+              "value": "NVDA"
+            },
+            {
+              "key": "limit",
+              "value": "5"
+            }
+          ]
+        },
+        "description": "Expect HTTP 402 and PAYMENT-REQUIRED. Inspect the terms only. Keep this example unsigned and do not send credentials."
+      }
+    },
+    {
+      "name": "Unsigned quote · Market depth",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/x402/prediction-edge?query=bitcoin",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "x402",
+            "prediction-edge"
+          ],
+          "query": [
+            {
+              "key": "query",
+              "value": "bitcoin"
+            }
+          ]
+        },
+        "description": "Expect HTTP 402 and PAYMENT-REQUIRED. Inspect the terms only. Keep this example unsigned and do not send credentials."
+      }
+    },
+    {
+      "name": "Unsigned quote · Token signals",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/x402/token-verdict?chain=solana&address=So11111111111111111111111111111111111111112",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "x402",
+            "token-verdict"
+          ],
+          "query": [
+            {
+              "key": "chain",
+              "value": "solana"
+            },
+            {
+              "key": "address",
+              "value": "So11111111111111111111111111111111111111112"
+            }
+          ]
+        },
+        "description": "Expect HTTP 402 and PAYMENT-REQUIRED. Inspect the terms only. Keep this example unsigned and do not send credentials."
+      }
+    },
+    {
+      "name": "Unsigned quote · Company lookup",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/x402/company-compliance-dd?q=mistral&country=FR",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "x402",
+            "company-compliance-dd"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "mistral"
+            },
+            {
+              "key": "country",
+              "value": "FR"
+            }
+          ]
+        },
+        "description": "Expect HTTP 402 and PAYMENT-REQUIRED. Inspect the terms only. Keep this example unsigned and do not send credentials."
+      }
+    },
+    {
+      "name": "Unsigned quote · Web extraction",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/x402/web-extract?url=https%3A%2F%2Feurocompliancestudio.com",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "x402",
+            "web-extract"
+          ],
+          "query": [
+            {
+              "key": "url",
+              "value": "https://eurocompliancestudio.com"
+            }
+          ]
+        },
+        "description": "Expect HTTP 402 and PAYMENT-REQUIRED. Inspect the terms only. Keep this example unsigned and do not send credentials."
+      }
+    },
+    {
+      "name": "Unsigned quote · SEC insider trades",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/x402/insider-trades?ticker=AAPL&limit=5",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "x402",
+            "insider-trades"
+          ],
+          "query": [
+            {
+              "key": "ticker",
+              "value": "AAPL"
+            },
+            {
+              "key": "limit",
+              "value": "5"
+            }
+          ]
+        },
+        "description": "Expect HTTP 402 and PAYMENT-REQUIRED. Inspect the terms only. Keep this example unsigned and do not send credentials."
       }
     }
   ]
