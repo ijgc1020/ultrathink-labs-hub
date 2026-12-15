@@ -133,12 +133,81 @@ test('failed website checks do not create low-score alerts', () => {
   assert.match(output[5]._alert_line,/incomplete/);
 });
 
-test('comparison output preserves zero and rejects incomplete responses', () => {
-  const pair={winner:'two.example',score_margin:89,domain_a:{domain:'one.example',agentic_commerce_score:0},domain_b:{domain:'two.example',agentic_commerce_score:89}};
-  const [result]=format('google_ucp',[{data:[pair]}]);
-  assert.equal(result.score_a,0);
-  assert.equal(result.battle_card_url,'https://eurocompliancestudio.com/compare?a=one.example&b=two.example');
-  for (const data of [[],[{}],[{domain_a:pair.domain_a}],[{...pair,partial:true,winner:null}]]) {
-    assert.throws(()=>format('google_ucp',[{data}]),/incomplete/);
+function sampleComparison(scoreA, scoreB, first) {
+  const store = (domain,score,value) => ({
+    domain,agentic_commerce_score:score,partial:false,unavailable:[],
+    ucp_valid:value,has_a2a_agent_card:!value,has_llms_txt:value,
+  });
+  return {count:1,data:[{
+    status:200,summary:'Comparison complete',score_margin:Math.abs(scoreA-scoreB),
+    winner:scoreA>scoreB?'one.example':scoreB>scoreA?'two.example':'tie',
+    domain_a:store('one.example',scoreA,first),domain_b:store('two.example',scoreB,!first),
+  }]};
+}
+
+test('comparison preserves zero, either winner and ties with both sites’ signals', () => {
+  for (const [scoreA,scoreB] of [[0,89],[100,7],[42,42]]) {
+    for (const a of [true,false]) {
+      const payload=sampleComparison(scoreA,scoreB,a);
+      const [result]=format('google_ucp',[payload]);
+      assert.equal(result.score_a,scoreA);
+      assert.equal(result.score_b,scoreB);
+      assert.equal(result.winner,payload.data[0].winner);
+      assert.equal(result.score_margin,Math.abs(scoreA-scoreB));
+      assert.equal(result.summary,payload.data[0].summary);
+      assert.deepEqual([result.ucp_a,result.ucp_b,result.a2a_a,result.a2a_b,result.llms_a,result.llms_b],
+        [a,!a,!a,a,a,!a]);
+      assert.equal(result.battle_card_url,'https://eurocompliancestudio.com/compare?a=one.example&b=two.example');
+    }
+  }
+});
+
+test('each commerce signal is independent and a missing file can be a measured negative', () => {
+  for (const key of ['ucp_valid','has_a2a_agent_card','has_llms_txt']) {
+    for (const side of ['a','b']) {
+      const p=sampleComparison(80,35,true),pair=p.data[0];
+      for (const store of [pair.domain_a,pair.domain_b]) {
+        Object.assign(store,{ucp_valid:false,has_a2a_agent_card:false,has_llms_txt:false,http_status:410});
+      }
+      Object.assign(pair['domain_'+side],{[key]:true,http_status:200});
+      const [row]=format('google_ucp',[p]);
+      const named={ucp_valid:'ucp',has_a2a_agent_card:'a2a',has_llms_txt:'llms'};
+      for (const name of Object.values(named)) for (const suffix of ['a','b']) {
+        assert.equal(row[name+'_'+suffix],name===named[key] && suffix===side);
+      }
+    }
+  }
+});
+
+test('comparison rejects partial signals, unmeasured scores and contradictory outcomes', () => {
+  const rejects=payload=>assert.throws(()=>format('google_ucp',[payload]),/incomplete/);
+  for (const data of [[],[{}],[{domain_a:{}}],[{},{}],{},null]) rejects({data});
+  for (const update of [
+    {error:'provider'}, {truncated:true}, {incomplete:true}, {partial:true}, {partial:'false'}, {unavailable:['ucp']},
+    {unavailable:{}}, {status:503}, {blocked_ssrf:true},
+  ]) {
+    for (const level of ['payload','pair','a','b']) {
+      const p=sampleComparison(95,35,true), pair=p.data[0];
+      Object.assign({payload:p,pair,a:pair.domain_a,b:pair.domain_b}[level],update);
+      rejects(p);
+    }
+  }
+  rejects({...sampleComparison(95,35,true),count:0});
+  for (const change of [
+    {score_margin:null},{score_margin:61},{score_margin:'60'},
+    {winner:'two.example'},{winner:'tie'},{winner:null},{winner:'third.example'},
+  ]) {
+    const p=sampleComparison(95,35,true);
+    Object.assign(p.data[0],change);
+    rejects(p);
+  }
+  for (const change of [
+    ...[null,undefined,false,-1,101,49.5,'95'].map(agentic_commerce_score=>({agentic_commerce_score})),
+    {domain:'bad/path'},{domain:12},{domain:''},{http_status:429},{http_status:404,ucp_valid:true},
+    {ucp_valid:null},{ucp_valid:true,has_ucp_manifest:false},{has_llms_txt:'true'},{has_a2a_agent_card:undefined},
+  ]) {
+    const p=sampleComparison(95,35,true);
+    Object.assign(p.data[0].domain_a,change);
+    rejects(p);
   }
 });
