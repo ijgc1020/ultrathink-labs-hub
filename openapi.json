@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Ultrathink Labs Global Edge Data, Google UCP, EU Compliance & x402 v2 Agent Decision API",
-    "version": "4.5.2",
+    "version": "4.5.3",
     "contact": {
       "name": "Ultrathink Labs",
       "email": "ijgc1020pr@gmail.com",
@@ -2011,7 +2011,12 @@
             "type": "object",
             "properties": {
               "status": {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "not_applicable",
+                  "unavailable"
+                ]
               },
               "count": {
                 "type": [
@@ -3950,7 +3955,14 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "default": "woocommerce"
+              "default": "woocommerce",
+              "enum": [
+                "woocommerce",
+                "manual",
+                "custom",
+                "nextjs",
+                "magento"
+              ]
             }
           }
         ],
