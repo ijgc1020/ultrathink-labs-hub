@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Ultrathink Labs Global Edge Data, Google UCP, EU Compliance & x402 v2 Agent Decision API",
-    "version": "4.5.0",
+    "version": "4.5.2",
     "contact": {
       "name": "Ultrathink Labs",
       "email": "ijgc1020pr@gmail.com",
@@ -260,6 +260,423 @@
               }
             }
           }
+        ]
+      },
+      "CatalogTemplate": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "platform": {
+                  "type": "string"
+                },
+                "store_url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "store_name": {
+                  "type": "string"
+                },
+                "profile_scope": {
+                  "type": "string"
+                },
+                "installation_note": {
+                  "type": "string"
+                },
+                "ucp_manifest": {
+                  "type": "object",
+                  "description": "Manual template. WooCommerce Store API visibility may include hidden or protected product names."
+                },
+                "plugin_manifest": {
+                  "type": "object",
+                  "description": "Preview of the separate filtered product index served by the WooCommerce plugin."
+                },
+                "agents_md": {
+                  "type": "string"
+                },
+                "robots_txt_snippet": {
+                  "type": "string"
+                },
+                "wordpress_functions_php": {
+                  "type": "string"
+                },
+                "nginx_location_block": {
+                  "type": "string"
+                },
+                "verify_url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "platform",
+                "store_url",
+                "profile_scope",
+                "installation_note",
+                "ucp_manifest"
+              ]
+            }
+          }
+        },
+        "required": [
+          "count",
+          "data"
+        ]
+      },
+      "LiveUcp": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "unavailable": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "agentic_commerce_score": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100
+          },
+          "has_ucp_manifest": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Profile detected. False means checked and absent. Null means unavailable."
+          },
+          "ucp_valid": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Local structure checks passed. False means checked and absent. Null means unavailable."
+          },
+          "ucp_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ucp_signing_keys_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "ucp_transports": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "ucp_capabilities": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "has_llms_txt": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "llms.txt detected. False means checked and absent. Null means unavailable."
+          },
+          "has_a2a_agent_card": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Agent card detected. False means checked and absent. Null means unavailable."
+          },
+          "supports_markdown_for_agents": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Markdown returned. False means checked and absent. Null means unavailable."
+          },
+          "blocked_ai_bots": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "embed_badge_markdown": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "partial",
+          "unavailable",
+          "agentic_commerce_score",
+          "has_ucp_manifest",
+          "ucp_valid",
+          "blocked_ai_bots"
+        ],
+        "if": {
+          "properties": {
+            "partial": {
+              "const": true
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "agentic_commerce_score": {
+              "type": "null"
+            },
+            "unavailable": {
+              "minItems": 1
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "agentic_commerce_score": {
+              "type": "integer"
+            },
+            "unavailable": {
+              "maxItems": 0
+            }
+          }
+        }
+      },
+      "LiveUcpReport": {
+        "type": "object",
+        "properties": {
+          "example_url": {
+            "type": "string"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveUcp"
+            }
+          }
+        },
+        "required": [
+          "count",
+          "data"
+        ]
+      },
+      "UcpComparison": {
+        "type": "object",
+        "properties": {
+          "example_domains": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              },
+              "b": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "a",
+              "b"
+            ]
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "partial": {
+                  "type": "boolean"
+                },
+                "domain_a": {
+                  "$ref": "#/components/schemas/LiveUcp"
+                },
+                "domain_b": {
+                  "$ref": "#/components/schemas/LiveUcp"
+                },
+                "winner": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "score_margin": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "domain_a",
+                "domain_b",
+                "winner",
+                "score_margin"
+              ]
+            }
+          }
+        },
+        "required": [
+          "count",
+          "data"
+        ]
+      },
+      "SiteChecks": {
+        "type": "object",
+        "properties": {
+          "example_url": {
+            "type": "string"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "partial": {
+                  "type": "boolean"
+                },
+                "unavailable": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "compliance_score": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "bfsg_accessibility": {
+                  "type": "object",
+                  "properties": {
+                    "has_accessibility_statement": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Accessibility statement detected. False means checked and absent. Null means unavailable."
+                    }
+                  }
+                },
+                "dsgvo_privacy": {
+                  "type": "object",
+                  "properties": {
+                    "has_impressum": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Imprint detected. False means checked and absent. Null means unavailable."
+                    },
+                    "has_privacy_policy": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Privacy policy detected. False means checked and absent. Null means unavailable."
+                    }
+                  }
+                },
+                "ai_search_geo": {
+                  "type": "object",
+                  "properties": {
+                    "has_llms_txt": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "llms.txt detected. False means checked and absent. Null means unavailable."
+                    },
+                    "blocked_ai_bots": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "email_auth": {
+                  "type": "object",
+                  "properties": {
+                    "has_dmarc": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "DMARC detected. False means checked and absent. Null means unavailable."
+                    },
+                    "has_spf": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "SPF detected. False means checked and absent. Null means unavailable."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "count",
+          "data"
         ]
       },
       "UcpBenchmarkSnapshot": {
@@ -742,6 +1159,24 @@
                 "reason",
                 "guidance"
               ]
+            }
+          },
+          "example_query": {
+            "type": "string"
+          },
+          "feed": {
+            "type": "object",
+            "properties": {
+              "cache_status": {
+                "type": "string"
+              },
+              "fetched_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "max_age_seconds": {
+                "type": "integer"
+              }
             }
           }
         },
@@ -1579,10 +2014,31 @@
                 "type": "string"
               },
               "count": {
-                "type": "integer"
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "total_usd": {
+                "type": [
+                  "number",
+                  "null"
+                ]
               },
               "top5_awards_usd": {
-                "type": "number"
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "match_basis": {
+                "type": "string",
+                "const": "recipient_name_search"
+              },
+              "recipient_identity_verified": {
+                "type": "boolean",
+                "const": false,
+                "description": "Award search matches are leads only. They do not establish the issuer as recipient or add points."
               }
             }
           }
@@ -2118,11 +2574,13 @@
             "in": "query",
             "schema": {
               "type": "integer",
-              "default": 15
+              "default": 15,
+              "minimum": 1,
+              "maximum": 100
             }
           }
         ],
-        "description": "Supply one to five search terms. Check partial and source_issues for missing inputs. source_index counts from zero. Respect provider limits."
+        "description": "Supply one to five search terms. Check partial and source_issues for missing inputs. source_index counts from zero. Respect provider limits. Use q in REST. Separate searches with commas or repeat q. Supply other fields once. Up to 50 articles can be returned."
       }
     },
     "/v1/enrich-domain": {
@@ -3013,11 +3471,11 @@
         "summary": "EU/DACH Multi-Compliance Scanner (BFSG/EAA + DSGVO Google Fonts + Impressum + DMARC/SPF + llms.txt)",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "EU site discovery and coverage.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/SiteChecks"
                 }
               }
             }
@@ -3039,10 +3497,14 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "default": "https://apify.com"
-            }
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "example": "https://apify.com",
+            "description": "Public domain or HTTP(S) URL."
           }
-        ]
+        ],
+        "description": "Supply url once as a nonempty string. Omitting url requests the Apify example and sets example_url. Check partial and unavailable before using a score. Missing observations are null. Scores covering only completed checks are provisional."
       }
     },
     "/v1/compliance-validate": {
@@ -3147,11 +3609,11 @@
         "summary": "Google Universal Commerce Protocol (/.well-known/ucp) Validator, AI Bot Checker & Manifest Generator",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Live UCP signals and availability.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/LiveUcpReport"
                 }
               }
             }
@@ -3173,10 +3635,14 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "default": "https://eurocompliancestudio.com"
-            }
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "example": "https://eurocompliancestudio.com",
+            "description": "Public domain or HTTP(S) URL."
           }
-        ]
+        ],
+        "description": "Live structure and discovery checks. Supply url once as a nonempty string. Omitting url requests the EuroCompliance Studio example and sets example_url. Inspect partial and unavailable. An incomplete audit has a null score. A missing file and an unavailable source are separate states. A generated profile is a template."
       }
     },
     "/v1/ucp-leaderboard": {
@@ -3214,11 +3680,11 @@
         "summary": "Head-to-Head Google UCP, A2A Agent Card, /llms.txt & AI Bot Comparison of Any Two Public Domains",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Two site reports with a conditional winner and margin.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/UcpComparison"
                 }
               }
             }
@@ -3240,18 +3706,25 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "default": "allbirds.com"
-            }
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "example": "allbirds.com",
+            "description": "Public domain. Supply a and b together."
           },
           {
             "name": "b",
             "in": "query",
             "schema": {
               "type": "string",
-              "default": "amazon.com"
-            }
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "example": "amazon.com",
+            "description": "Public domain. Supply a and b together."
           }
-        ]
+        ],
+        "description": "Supply a and b once each as nonempty strings. Omitting both requests an Allbirds and Amazon comparison labeled example_domains. No winner or margin is assigned when either side is incomplete."
       }
     },
     "/v1/bfsg-statement": {
@@ -3381,7 +3854,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1000,
-              "multipleOf": 1e-06
+              "multipleOf": 0.000001
             }
           },
           {
@@ -3432,14 +3905,14 @@
     "/v1/woo-ucp-pack": {
       "get": {
         "operationId": "generateWooCommerceUcpPack",
-        "summary": "Generate WooCommerce / Custom Store /.well-known/ucp Manifest, agents.md, WordPress PHP Router & Nginx Config",
+        "summary": "Generate a catalog discovery profile for a public WooCommerce store or an example to adapt. No checkout or payment implementation.",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Catalog discovery templates.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/CatalogTemplate"
                 }
               }
             }
@@ -3480,7 +3953,8 @@
               "default": "woocommerce"
             }
           }
-        ]
+        ],
+        "description": "WooCommerce returns two profiles. Preview plugin_manifest for the filtered index at /ultrathink/v1/products or review the existing public Store API before using ucp_manifest. Choose one. Other platforms return a manual example only."
       }
     },
     "/v1/gpsr-generator": {
@@ -4785,7 +5259,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Company name, SIREN, LEI, or registration query.",
+            "description": "Company name, SIREN or LEI. For PL supply a 10-digit NIP, CZ an 8-digit ICO, BR a 14-digit CNPJ.",
             "example": "mistral"
           },
           {
