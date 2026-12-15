@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Live Top-100 Global Brand Benchmark: Google UCP (/.well-known/ucp), Google A2A, /llms.txt & AI Bot Crawl Rules."""
+"""Discovery signals on a fixed panel of 100 brands, including EuroCompliance Studio."""
 import concurrent.futures
+import http.client
 import json
 import re
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from urllib.parse import urlsplit
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 BRANDS = [
@@ -119,155 +121,287 @@ BRANDS = [
 
 AI_BOTS = ["gptbot", "claudebot", "anthropic-ai", "perplexitybot", "oai-searchbot", "google-extended"]
 
-def fetch_text(url, accept="*/*", timeout=6.5, retries=1):
-    req = urllib.request.Request(url, headers={"User-Agent": "UltrathinkLabsBenchmark/3.2 (+https://eurocompliancestudio.com/ucp-leaderboard)", "Accept": accept})
-    last = (0, "", "")
-    for attempt in range(retries + 1):
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                ct = r.headers.get("Content-Type", "")
-                return r.status, ct, r.read(120_000).decode("utf-8", "replace")
-        except urllib.error.HTTPError as e:
-            last = (e.code, "", "")
-            if e.code not in (429, 500, 502, 503, 504):
-                return last
-        except Exception:
-            last = (0, "", "")
-        if attempt < retries:
-            time.sleep(0.35 * (attempt + 1))
-    return last
+# This is a discovery snapshot, not conformance testing. Only explicit absence
+# (404/410) is a negative. A failed or untrusted probe must never become a zero.
+ABSENT = (404, 410)
+MAX_BYTES = 512 * 1024
+MAX_PARTIAL_FRACTION = 0.25
+SIGNALS = {"ucp": "has_ucp", "llms_txt": "has_llms_txt",
+           "robots": "blocked_ai_bots", "a2a": "has_a2a"}
 
-def _is_transient_failure(status):
-    return status == 0 or status == 429 or status >= 500
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Inspect redirect locations before following or reading an unbounded body."""
+
+    def redirect_request(self, *args):
+        return None
+
+
+def _www_alias(url, target):
+    # Allow exactly one HTTPS apex/www redirect. Retain the benchmark path,
+    # forbid credentials, ports, query strings and arbitrary subdomains.
+    origin = urlsplit(url)
+    host = origin.hostname
+    alias = host[4:] if host.startswith("www.") else "www." + host
+    return target == f"https://{alias}{origin.path}"
+
+
+def _incomplete(headers):
+    return ("Content-Range" in headers or "cf-mitigated" in headers
+            or headers.get("Content-Encoding", "identity").lower() != "identity")
+
+
+def fetch_text(url, accept="*/*", timeout=6.5, retries=1):
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "UltrathinkLabsBenchmark/3.2 (+https://eurocompliancestudio.com/ucp-leaderboard)",
+        "Accept": accept,
+    })
+    opener = urllib.request.build_opener(_NoRedirect())
+    unknown = (0, "", "")
+    attempt = 0
+    while True:
+        try:
+            with opener.open(req, timeout=timeout) as response:
+                headers = response.headers
+                if response.status != 200 or _incomplete(headers):
+                    return unknown
+                length = headers.get("Content-Length")
+                if length is not None and (not length.isdecimal() or int(length) > MAX_BYTES):
+                    return unknown
+                raw = response.read(MAX_BYTES + 1)
+                if len(raw) > MAX_BYTES or (length is not None and int(length) != len(raw)):
+                    return unknown
+                return 200, headers.get("Content-Type", ""), raw.decode("utf-8-sig")
+        except urllib.error.HTTPError as error:
+            with error:
+                if error.headers is None or _incomplete(error.headers):
+                    return unknown
+                # Respect denials and Retry-After. Let the next scheduled run
+                # collect a fresh observation rather than probing alternate URLs.
+                if "Retry-After" in error.headers:
+                    return unknown
+                if error.code in (301, 302, 303, 307, 308):
+                    target = error.headers.get("Location")
+                    if req.full_url != url or not _www_alias(url, target):
+                        return unknown
+                    req = urllib.request.Request(target, headers=dict(req.header_items()))
+                    continue
+                if error.code not in (500, 502, 503, 504):
+                    return error.code, "", ""
+        except (urllib.error.URLError, OSError, http.client.HTTPException):
+            pass
+        except ValueError:  # Invalid redirect, length, or UTF-8.
+            return unknown
+        if attempt >= retries:
+            return unknown
+        attempt += 1
+        time.sleep(0.35 * attempt)
+
 
 def parse_blocked_bots(robots_txt):
-    blocked = set()
-    cur_agents = []
+    """Look for a root disallow in specific groups, falling back to * groups."""
+    rules = {}
+    group = []
     saw_rule = False
     for raw in robots_txt.splitlines():
-        if not raw.strip():
-            cur_agents = []
-            saw_rule = False
+        line = raw.partition("#")[0].strip()
+        if not line:
             continue
-        line = raw.split("#", 1)[0].strip()
-        if not line or ":" not in line:
-            continue
-        k, v = [p.strip() for p in line.split(":", 1)]
-        kl = k.lower()
-        if kl == "user-agent":
+        key, sep, value = line.partition(":")
+        key, value = key.strip().lower(), value.strip()
+        if not sep:
+            return None
+        if key == "user-agent":
+            if not value:
+                return None
             if saw_rule:
-                cur_agents = []
+                group = []
                 saw_rule = False
-            cur_agents.append(v.lower())
-        else:
+            group.append(value.lower())
+        elif key in ("allow", "disallow"):
+            if not group:
+                return None
             saw_rule = True
-            if kl == "disallow" and v in ("/", "/*"):
-                for ag in cur_agents:
-                    if ag in AI_BOTS:
-                        blocked.add(ag)
-    return sorted(blocked)
+            for agent in group:
+                directives = rules.setdefault(agent, set())
+                if value in ("/", "/*"):
+                    directives.add(key)
+    if not rules:
+        return None
+    return sorted(bot for bot in AI_BOTS if rules.get(bot, rules.get("*")) == {"disallow"})
+
+
+def _unique_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate key")
+    return obj
+
+
+def _invalid_number(token):
+    raise ValueError("invalid JSON number")
+
+
+def _usable_object(value):
+    if not isinstance(value, dict) or "error" in value or value.get("errors"):
+        return False
+    if any(value.get(key) is False for key in ("ok", "success", "complete")):
+        return False
+    if any(value.get(key) for key in ("partial", "incomplete", "truncated")):
+        return False
+    return str(value.get("status", "")).lower() not in ("failed", "error", "denied", "unavailable")
+
+
+def _json_object(text):
+    try:
+        doc = json.loads(text, object_pairs_hook=_unique_object, parse_constant=_invalid_number)
+    except (ValueError, RecursionError):
+        return None
+    return doc if _usable_object(doc) else None
+
+
+def _string(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _descriptors(value):
+    # Older profiles list named capabilities. Current profiles key one or
+    # more descriptor objects by capability or service name.
+    if isinstance(value, list):
+        return bool(value) and all(_usable_object(d) and _string(d.get("name")) for d in value)
+    if not isinstance(value, dict) or not value:
+        return False
+    for name, entries in value.items():
+        entries = entries if isinstance(entries, list) else [entries]
+        if not _string(name) or not entries:
+            return False
+        for entry in entries:
+            keys = ("version", "name", "spec", "schema", "transport", "endpoint")
+            if not _usable_object(entry) or not any(_string(entry.get(k)) for k in keys):
+                return False
+    return True
+
+
+def _ucp_version(text):
+    doc = _json_object(text)
+    profile = doc and doc.get("ucp")
+    if not _usable_object(profile):
+        return None
+    version = profile.get("version")
+    if not _string(version) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", version):
+        return None
+    try:
+        date.fromisoformat(version)
+    except ValueError:
+        return None
+    sections = [profile[k] for k in ("services", "capabilities") if k in profile and profile[k] not in ([], {})]
+    if sections and all(_descriptors(section) for section in sections):
+        return version
+    return None
+
+
+def _agent_card(text):
+    doc = _json_object(text)
+    if not doc or not _string(doc.get("name")) or not _string(doc.get("version")):
+        return None
+    skills = doc.get("skills")
+    if isinstance(skills, list) and skills and all(
+        _usable_object(skill) and _string(skill.get("id")) and _string(skill.get("name"))
+        for skill in skills
+    ):
+        return True
+    return None
+
+
+def _llms(text):
+    # Accept a Markdown H1 plus content. A JSON error or generic HTML page
+    # returned with HTTP 200 is not evidence of a published discovery file.
+    first, _, body = text.partition("\n")
+    if (re.match(r"^#[ \t]+\S", first) and body.strip()
+            and not re.search(r"access denied|forbidden|captcha|just a moment|not found|rate limit|error\b",
+                              first, re.I)):
+        return True
+    return None
+
+
+def _probe(url, parse, absent, *, json_doc=False):
+    status, content_type, raw = fetch_text(url, "application/json" if json_doc else "*/*")
+    if status in ABSENT:
+        return absent
+    if status != 200:
+        return None
+    text = raw.strip()
+    mime = content_type.partition(";")[0].strip().lower()
+    if mime and mime not in ("text/plain", "application/octet-stream"):
+        if json_doc and mime != "application/json" and not mime.endswith("+json"):
+            return None
+        if not json_doc and mime not in ("text/markdown", "text/x-markdown"):
+            return None
+    if not text or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffd]|<\s*(?:html\b|!doctype|head\b|body\b|script\b)",
+                             text, re.I):
+        return None
+    return parse(text)
+
 
 def audit_brand(item):
     domain, brand, sector, region = item
     origin = f"https://{domain}"
-    unavailable = []
-    st_u, _, txt_u = fetch_text(f"{origin}/.well-known/ucp", accept="application/json")
-    if _is_transient_failure(st_u):
-        unavailable.append("ucp")
-    has_ucp = False
-    ucp_ver = ""
-    if st_u == 200 and txt_u.strip().startswith("{"):
-        try:
-            doc = json.loads(txt_u)
-            ucp_obj = doc.get("ucp") if isinstance(doc, dict) else None
-            if isinstance(ucp_obj, dict) and ucp_obj.get("version") and (ucp_obj.get("services") or ucp_obj.get("capabilities")):
-                has_ucp = True
-                ucp_ver = str(ucp_obj["version"])
-        except Exception:
-            pass
-    st_l, _, txt_l = fetch_text(f"{origin}/llms.txt")
-    if _is_transient_failure(st_l):
-        unavailable.append("llms.txt")
-    has_llms = bool(st_l == 200 and len(txt_l.strip()) > 20 and not re.search(r"<html|<!doctype", txt_l[:220], re.I))
-    st_r, _, txt_r = fetch_text(f"{origin}/robots.txt")
-    if _is_transient_failure(st_r):
-        unavailable.append("robots.txt")
-    blocked = parse_blocked_bots(txt_r) if st_r == 200 else []
-    st_a, _, txt_a = fetch_text(f"{origin}/.well-known/agent-card.json", accept="application/json")
-    has_a2a = bool(st_a == 200 and txt_a.strip().startswith("{") and ("skills" in txt_a[:800] or "name" in txt_a[:800]))
-    if not has_a2a:
-        st_a2, _, txt_a2 = fetch_text(f"{origin}/.well-known/agent.json", accept="application/json")
-        has_a2a = bool(st_a2 == 200 and txt_a2.strip().startswith("{") and ("skills" in txt_a2[:800] or "name" in txt_a2[:800]))
-        if not has_a2a and (_is_transient_failure(st_a) or _is_transient_failure(st_a2)):
-            unavailable.append("a2a")
+    version = _probe(f"{origin}/.well-known/ucp", _ucp_version, "", json_doc=True)
+    llms = _probe(f"{origin}/llms.txt", _llms, False)
+    blocked = _probe(f"{origin}/robots.txt", parse_blocked_bots, [])
+    a2a = _probe(f"{origin}/.well-known/agent-card.json", _agent_card, False, json_doc=True)
+    if a2a is False:  # Only a confirmed missing modern card warrants the legacy probe.
+        a2a = _probe(f"{origin}/.well-known/agent.json", _agent_card, False, json_doc=True)
 
-    score = 25  # baseline HTTPS
-    if has_ucp:
-        score += 45
-    if has_llms:
-        score += 20
-    if not blocked:
-        score += 10
-    else:
-        score -= min(20, len(blocked) * 7)
-    score = max(0, min(100, score))
+    values = {"ucp": version, "llms.txt": llms, "robots.txt": blocked, "a2a": a2a}
+    unavailable = [label for label, value in values.items() if value is None]
+    score = None
+    if not unavailable:
+        score = 25 + 45 * bool(version) + 20 * llms
+        score += 10 if not blocked else -min(20, len(blocked) * 7)
 
     return {
-        "domain": domain,
-        "brand": brand,
-        "sector": sector,
-        "region": region,
-        "score": score,
-        "has_ucp": has_ucp,
-        "ucp_version": ucp_ver,
-        "has_llms_txt": has_llms,
-        "has_a2a": has_a2a,
-        "blocked_ai_bots": blocked,
-        "partial": bool(unavailable),
-        "unavailable": unavailable,
+        "domain": domain, "brand": brand, "sector": sector, "region": region,
+        "score": score, "has_ucp": None if version is None else bool(version),
+        "ucp_version": version, "has_llms_txt": llms, "has_a2a": a2a,
+        "blocked_ai_bots": blocked, "partial": bool(unavailable), "unavailable": unavailable,
     }
+
+
+def benchmark(rows):
+    n = len(rows)
+    if not n or n != len(BRANDS) or sorted(r["domain"] for r in rows) != sorted(b[0] for b in BRANDS):
+        raise RuntimeError("Benchmark roster mismatch.")
+    complete = [row for row in rows if not row["partial"]]
+    partial_count = n - len(complete)
+    if partial_count > n * MAX_PARTIAL_FRACTION:
+        raise RuntimeError(f"Aborting benchmark overwrite: {partial_count}/{n} brands had unavailable checks.")
+    ranked = sorted(rows, key=lambda r: (r["partial"], -(r["score"] or 0), not r["has_ucp"],
+                                        not r["has_llms_txt"], r["brand"].lower()))
+    meta = {
+        "partial": bool(partial_count),
+        "measured_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "brands_audited": n, "complete_count": len(complete), "partial_count": partial_count,
+        "coverage": {k: sum(r[field] is not None for r in rows) for k, field in SIGNALS.items()},
+        "avg_score": round(sum(r["score"] for r in complete) / len(complete), 1),
+    }
+    for label, field in (("ucp_adopted", "has_ucp"), ("llms_txt", "has_llms_txt"),
+                         ("a2a_agent_card", "has_a2a"), ("blocking_ai_bots", "blocked_ai_bots")):
+        count = sum(bool(r[field]) for r in rows)
+        meta[f"{label}_count"] = count
+        meta[f"{label}_pct"] = round(count * 100.0 / n, 1)
+    return {"meta": meta, "rows": ranked}
+
 
 def main():
-    t0 = time.time()
-    with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex:
-        rows = list(ex.map(audit_brand, BRANDS))
-
-    n = len(rows)
-    partial_cnt = sum(1 for r in rows if r["partial"])
-    if partial_cnt > n * 0.25:
-        raise RuntimeError(f"Aborting benchmark overwrite: {partial_cnt}/{n} brands had transient transport failures.")
-    rows.sort(key=lambda r: (-r["score"], -int(r["has_ucp"]), -int(r["has_llms_txt"]), r["brand"].lower()))
-    ucp_cnt = sum(1 for r in rows if r["has_ucp"])
-    llms_cnt = sum(1 for r in rows if r["has_llms_txt"])
-    a2a_cnt = sum(1 for r in rows if r["has_a2a"])
-    blk_cnt = sum(1 for r in rows if r["blocked_ai_bots"])
-    avg_sc = round(sum(r["score"] for r in rows) / n, 1)
-
-    out = {
-        "meta": {
-            "measured_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "brands_audited": n,
-            "ucp_adopted_count": ucp_cnt,
-            "ucp_adopted_pct": round(ucp_cnt * 100.0 / n, 1),
-            "llms_txt_count": llms_cnt,
-            "llms_txt_pct": round(llms_cnt * 100.0 / n, 1),
-            "a2a_agent_card_count": a2a_cnt,
-            "a2a_agent_card_pct": round(a2a_cnt * 100.0 / n, 1),
-            "blocking_ai_bots_count": blk_cnt,
-            "blocking_ai_bots_pct": round(blk_cnt * 100.0 / n, 1),
-            "avg_score": avg_sc,
-        },
-        "rows": rows,
-    }
+    with concurrent.futures.ThreadPoolExecutor(max_workers=24) as pool:
+        out = benchmark(list(pool.map(audit_brand, BRANDS)))
     out_path = Path(__file__).resolve().parent.parent / "data" / "ucp_geo_benchmark_top100.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    with out_path.open("w", encoding="utf-8") as f:
-        json.dump(out, f, indent=2)
-    print(f"BENCHMARK TOP-100 DONE in {time.time() - t0:.1f}s -> {out_path}")
+    draft = out_path.with_suffix(".json.tmp")
+    draft.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+    draft.replace(out_path)
     print("META:", json.dumps(out["meta"]))
-    print("UCP LIVE BRANDS:", [r["brand"] for r in rows if r["has_ucp"]])
-    print("A2A LIVE BRANDS:", [r["brand"] for r in rows if r["has_a2a"]])
-    print("AI-BOT BLOCKERS:", [(r["brand"], len(r["blocked_ai_bots"])) for r in rows if r["blocked_ai_bots"]])
 
 
 if __name__ == "__main__":

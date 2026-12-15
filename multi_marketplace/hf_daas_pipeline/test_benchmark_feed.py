@@ -1,0 +1,128 @@
+"""Offline tests for the daily export of stored brand observations."""
+import io
+import json
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+import pyarrow.parquet as pq
+
+import build_daily_feeds as feeds
+
+
+def sample():
+    rows = [
+        dict(domain=f"s{i}.example", brand=f"Store {i}", sector="Retail", region="EU",
+             score=35, has_ucp=False, ucp_version="", has_llms_txt=False, has_a2a=False,
+             blocked_ai_bots=[], partial=False, unavailable=[])
+        for i in range(100)
+    ]
+    return {"meta": {"measured_at_utc": "2026-12-01T01:02:03Z", "brands_audited": 100}, "rows": rows}
+
+
+class BenchmarkFeed(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name)
+        self.source = self.base / "data" / "ucp_geo_benchmark_top100.json"
+        self.source.parent.mkdir()
+        self.output = self.base / "datasets" / feeds.BENCHMARK_SLUG
+
+    def build(self, payload):
+        self.source.write_text(json.dumps(payload), encoding="utf-8")
+        result = feeds.build_benchmark(self.source, self.output)
+        table = pq.read_table(self.output / "data" / "train-00000-of-00001.parquet")
+        rows = [json.loads(line) for line in (self.output / "sample.jsonl").read_text("utf-8").splitlines()]
+        self.assertEqual(len(rows), table.num_rows)
+        for row, parquet in zip(rows, table.to_pylist()):
+            for field in ("blocked_ai_bots", "unavailable"):
+                if parquet[field] is not None:
+                    parquet[field] = json.loads(parquet[field])
+            self.assertEqual(parquet, row)
+        return result, table, rows, (self.output / "README.md").read_text("utf-8")
+
+    def test_partial_and_complete_rows_survive_both_formats(self):
+        data = sample()
+        data["meta"]["avg_score"] = 35.0
+        data["rows"][0].update(
+            partial=True, score=None, has_ucp=True, ucp_version="2026-01-23",
+            has_llms_txt=None, blocked_ai_bots=None, unavailable=["llms.txt", "robots.txt"],
+        )
+        info, table, rows, card = self.build(data)
+        self.assertEqual((info["complete_count"], info["partial_count"], info["avg_score"]), (99, 1, 35.0))
+        self.assertEqual(info["coverage"], {"ucp": 100, "llms_txt": 99, "robots": 99, "a2a": 100})
+        self.assertEqual(rows[-1], data["rows"][0])
+        self.assertEqual(rows[0]["blocked_ai_bots"], [])
+        self.assertEqual(table.column("score").null_count, 1)
+        self.assertEqual(str(table.column("score").type), "int64")
+        self.assertEqual(str(table.column("has_llms_txt").type), "bool")
+        self.assertIn("| `ucp` | 100 | 1 | 1.0% |", card)
+        self.assertIn("| `robots.txt` | 99 | 0 | 0.0% |", card)
+        self.assertIn(data["meta"]["measured_at_utc"], card)
+
+    def test_old_placeholders_do_not_count_as_scores_or_observations(self):
+        data = sample()
+        data["rows"][0].update(score=80, has_ucp=True, ucp_version="2026-01-23")
+        for row in data["rows"][1:6]:
+            row.update(partial=True, unavailable=["ucp", "llms.txt", "robots.txt", "a2a"])
+        data["meta"]["avg_score"] = 35.0
+        info, _, rows, card = self.build(data)
+        self.assertEqual(info["complete_count"], 95)
+        self.assertEqual(info["partial_count"], 5)
+        self.assertTrue(info["partial"])
+        self.assertEqual(info["avg_score"], round((94 * 35 + 80) / 95, 1))
+        self.assertIn("| `ucp` | 95 | 1 | 1.0% |", card)
+        for row in rows[-5:]:
+            for field in ("score", "has_ucp", "ucp_version", "has_llms_txt", "has_a2a", "blocked_ai_bots"):
+                self.assertIsNone(row[field])
+
+    def test_arrow_types_stable_after_all_checks_recover(self):
+        data = sample()
+        _, before, _, _ = self.build(data)
+        data["rows"][0].update(partial=True, unavailable=["ucp"], has_ucp=None, ucp_version=None, score=None)
+        _, after, _, _ = self.build(data)
+        self.assertEqual(before.schema, after.schema)
+        self.assertEqual(after.column("has_ucp").null_count, 1)
+
+    def test_invalid_coverage_or_measurements_fail_before_export(self):
+        for changes in (
+            {"score": None}, {"score": False}, {"score": 101}, {"partial": "false"},
+            {"unavailable": ["ucp"]}, {"partial": True, "unavailable": ["unknown"]},
+            {"partial": True, "unavailable": ["ucp", "ucp"]}, {"has_ucp": "false"},
+            {"has_a2a": None}, {"blocked_ai_bots": "[]"}, {"domain": "s1.example"},
+        ):
+            with self.subTest(changes=changes):
+                data = sample()
+                data["rows"][0].update(changes)
+                with self.assertRaises(ValueError):
+                    feeds.benchmark_rows(data)
+        data = sample()
+        for row in data["rows"][:26]:
+            row.update(partial=True, unavailable=["a2a"])
+        with self.assertRaisesRegex(ValueError, "75 complete"):
+            feeds.benchmark_rows(data)
+
+    def test_allow_partial_records_a_failed_snapshot_and_excludes_it_from_uploads(self):
+        data = sample()
+        data["rows"].pop()
+        self.source.write_text(json.dumps(data), encoding="utf-8")
+        out = self.output.parent
+        with patch.multiple(feeds, ROOT=self.base, OUT_DIR=out, FEEDS=[]), \
+             patch.object(feeds, "load_actor_module", side_effect=AssertionError("offline")), \
+             patch.object(sys, "argv", ["test", "--allow-partial"]), redirect_stdout(io.StringIO()), \
+             redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+            feeds.main()
+        self.assertEqual(error.exception.code, 1)
+        receipt = json.loads((out / "manifest.json").read_text("utf-8"))["feeds"]
+        self.assertEqual(len(receipt), 1)
+        self.assertEqual(receipt[0]["status"], "ERROR")
+        self.assertEqual(receipt[0]["dataset_slug"], feeds.BENCHMARK_SLUG)
+        self.assertEqual(receipt[0]["rows"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

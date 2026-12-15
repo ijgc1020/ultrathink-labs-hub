@@ -175,6 +175,152 @@ For commercial rights, **full historical Parquet partitions**, automated daily s
 """
 
 
+BENCHMARK_SLUG = "ultrathink-global-ucp-a2a-benchmark-2026"
+BENCHMARK_SIGNALS = {
+    "ucp": ("ucp", "has_ucp"),
+    "llms.txt": ("llms_txt", "has_llms_txt"),
+    "robots.txt": ("robots", "blocked_ai_bots"),
+    "a2a": ("a2a", "has_a2a"),
+}
+
+
+def benchmark_rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """Normalize the original placeholder values and the current nullable snapshot."""
+    source = payload.get("rows") or payload.get("brands")
+    if not isinstance(source, list) or len(source) != 100:
+        raise ValueError("Expected 100 benchmark rows")
+    rows = []
+    seen = set()
+    for item in source:
+        row = dict(item)
+        domain = row.get("domain")
+        if not isinstance(domain, str) or not domain.strip() or domain.casefold() in seen:
+            raise ValueError("Missing or duplicate benchmark domain")
+        seen.add(domain.casefold())
+        missing = row.setdefault("unavailable", [])
+        if (not isinstance(missing, list) or any(name not in BENCHMARK_SIGNALS for name in missing)
+                or len(set(missing)) != len(missing)
+                or row.setdefault("partial", bool(missing)) is not bool(missing)):
+            raise ValueError("Invalid benchmark coverage")
+        for check, (_, field) in BENCHMARK_SIGNALS.items():
+            value = row.get(field)
+            if check in missing:
+                # Older snapshots encoded unavailable checks as false or [].
+                row[field] = None
+            elif field == "blocked_ai_bots":
+                if not isinstance(value, list) or not all(isinstance(bot, str) and bot for bot in value):
+                    raise ValueError("Expected a crawler list for measured robots.txt")
+            elif not isinstance(value, bool):
+                raise ValueError(f"Missing or invalid measurement for {check}")
+        if "ucp" in missing:
+            row["ucp_version"] = None
+        elif not isinstance(row.get("ucp_version"), str):
+            raise ValueError("Expected a string for a measured UCP version")
+        if missing:
+            row["score"] = None
+        elif type(row.get("score")) is not int or not 0 <= row["score"] <= 100:
+            raise ValueError("A complete row requires an integer score from 0 to 100")
+        rows.append(row)
+    if sum(row["partial"] for row in rows) > 25:
+        raise ValueError("Fewer than 75 complete benchmark rows")
+    return sorted(rows, key=lambda row: (row["partial"], -(row["score"] or 0)))
+
+
+def build_benchmark(source: Path, output: Path) -> dict[str, Any]:
+    """Build the stored snapshot without running any storefront checks."""
+    payload = json.loads(source.read_text(encoding="utf-8"))
+    rows = benchmark_rows(payload)
+    meta = payload.get("meta") or payload.get("summary") or {}
+    measured = meta.get("measured_at_utc") or payload.get("generated_utc")
+    if not isinstance(measured, str):
+        raise ValueError("Missing benchmark measurement time")
+    datetime.strptime(measured, "%Y-%m-%dT%H:%M:%SZ")
+    scores = [row["score"] for row in rows if not row["partial"]]
+    average = round(sum(scores) / len(scores), 1)
+    coverage = {}
+    metrics = []
+    for label, (key, field) in BENCHMARK_SIGNALS.items():
+        known = [row[field] for row in rows if row[field] is not None]
+        coverage[key] = len(known)
+        detected = sum(bool(value) for value in known)
+        metrics.append(f"| `{label}` | {len(known)} | {detected} | {100 * detected / len(rows):.1f}% |")
+
+    metric_rows = "\n".join(metrics)
+    data = output / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    parquet = data / "train-00000-of-00001.parquet"
+    # Keep nullable integers and flags stable even when every site was measured.
+    frame = normalize_for_parquet(rows).astype({
+        "score": "Int64", "has_ucp": "boolean", "has_llms_txt": "boolean", "has_a2a": "boolean",
+    })
+    frame.to_parquet(parquet, index=False, engine="pyarrow", compression="snappy")
+    table = pq.read_table(parquet)
+    readback = table.to_pylist()
+    for row in readback:
+        for field in ("blocked_ai_bots", "unavailable"):
+            if row[field] is not None:
+                row[field] = json.loads(row[field])
+    if readback != rows:
+        raise ValueError("Benchmark values changed during Parquet export")
+    with (output / "sample.jsonl").open("w", encoding="utf-8") as fh:
+        for row in rows:
+            fh.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
+    schema = "\n".join(f"| `{field.name}` | `{field.type}` |" for field in table.schema)
+    card = f"""---
+license: cc-by-4.0
+pretty_name: "2026 UCP, A2A and llms.txt benchmark for 100 brands"
+task_categories:
+  - tabular-classification
+  - text-classification
+tags:
+  - google-ucp
+  - agentic-commerce
+  - a2a
+  - llms-txt
+  - ecommerce
+  - tabular
+size_categories:
+  - n<1K
+configs:
+  - config_name: default
+    data_files:
+      - split: train
+        path: "data/*.parquet"
+---
+
+# UCP, A2A and llms.txt benchmark for 100 brands
+
+Ultrathink Labs measured this sample at **{measured}**. The daily export preserves that measurement time.
+Of {len(rows)} brands, **{len(scores)}** had complete checks and **{len(rows) - len(scores)}** had missing checks.
+The mean score across complete rows was **{average:.1f} / 100**.
+
+| Check | Measured | Detected | Share of all {len(rows)} brands |
+| --- | ---: | ---: | ---: |
+{metric_rows}
+
+For `robots.txt`, detection means at least one tracked AI crawler was blocked.
+Each percentage uses all sampled brands as its denominator. A null result means the check was unavailable.
+Use `partial = false` for score comparisons. Partial rows retain measured signals and have a null `score`.
+The `blocked_ai_bots` and `unavailable` fields are arrays in JSONL and JSON strings in Parquet.
+An empty crawler list means the check found no tracked blocks. A null crawler list means the check was unavailable.
+
+[View the benchmark](https://eurocompliancestudio.com/ucp-leaderboard) · [Read the snapshot as JSON](https://api.eurocompliancestudio.com/v1/ucp-leaderboard)
+
+## Schema
+
+| Column | Arrow type |
+| --- | --- |
+{schema}
+"""
+    (output / "README.md").write_text(card, encoding="utf-8")
+    return {
+        "dataset_slug": BENCHMARK_SLUG, "actor_slug": "global-ucp-a2a-benchmark",
+        "rows": table.num_rows, "columns": table.num_columns, "parquet_bytes": parquet.stat().st_size,
+        "measured_at_utc": measured, "complete_count": len(scores), "partial_count": len(rows) - len(scores),
+        "partial": len(scores) != len(rows), "avg_score": average, "coverage": coverage, "status": "PASS",
+    }
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     built_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -228,103 +374,16 @@ def main() -> None:
         receipt.append(info)
         print(f"PASS {feed['dataset_slug']}: {table.num_rows} rows, {len(schema_fields)} cols, {pq_path.stat().st_size} B ({elapsed_ms}ms)")
 
-    # 10th Dataset: Global Top-100 Google UCP, A2A & /llms.txt Benchmark (from data/ucp_geo_benchmark_top100.json)
-    ucp_json = ROOT / "data" / "ucp_geo_benchmark_top100.json"
-    if ucp_json.exists():
-        t0 = time.perf_counter()
-        try:
-            payload = json.loads(ucp_json.read_text(encoding="utf-8"))
-            rows = payload.get("rows") or payload.get("brands") or []
-            if rows:
-                slug = "ultrathink-global-ucp-a2a-benchmark-2026"
-                ds_dir = OUT_DIR / slug
-                data_dir = ds_dir / "data"
-                data_dir.mkdir(parents=True, exist_ok=True)
-                df = normalize_for_parquet(rows)
-                pq_path = data_dir / "train-00000-of-00001.parquet"
-                jsonl_path = ds_dir / "sample.jsonl"
-                card_path = ds_dir / "README.md"
-                df.to_parquet(pq_path, index=False, engine="pyarrow", compression="snappy")
-                with jsonl_path.open("w", encoding="utf-8") as fh:
-                    for r in rows:
-                        fh.write(json.dumps(r, ensure_ascii=False) + "\n")
-                table = pq.read_table(pq_path)
-                schema_fields = [(f.name, str(f.type)) for f in table.schema]
-                s = payload.get("meta") or payload.get("summary") or {}
-                total_brands = s.get("brands_audited", s.get("total_brands", len(rows)))
-                measured_utc = s.get("measured_at_utc") or payload.get("generated_utc") or built_utc
-                ucp_count = s.get("ucp_adopted_count", s.get("ucp_live", sum(1 for r in rows if r.get("has_ucp"))))
-                ucp_pct = s.get("ucp_adopted_pct", s.get("ucp_adoption_pct", round(ucp_count * 100.0 / max(1, total_brands), 1)))
-                llms_count = s.get("llms_txt_count", s.get("llms_txt_live", sum(1 for r in rows if r.get("has_llms_txt"))))
-                llms_pct = s.get("llms_txt_pct", round(llms_count * 100.0 / max(1, total_brands), 1))
-                a2a_count = s.get("a2a_agent_card_count", s.get("a2a_live", sum(1 for r in rows if r.get("has_a2a"))))
-                a2a_pct = s.get("a2a_agent_card_pct", s.get("a2a_pct", round(a2a_count * 100.0 / max(1, total_brands), 1)))
-                blocking_count = s.get("blocking_ai_bots_count", s.get("blocking_ai_bots", sum(1 for r in rows if r.get("blocked_ai_bots"))))
-                blocking_pct = s.get("blocking_ai_bots_pct", s.get("blocking_ai_pct", round(blocking_count * 100.0 / max(1, total_brands), 1)))
-                avg_score = s.get("avg_score", s.get("mean_score", round(sum(float(r.get("score", 0)) for r in rows) / max(1, len(rows)), 1)))
-                schema_rows = "\n".join(f"| `{name}` | `{dtype}` |" for name, dtype in schema_fields)
-                card = f"""---
-license: cc-by-4.0
-pretty_name: "2026 Global Google UCP (/.well-known/ucp), A2A & /llms.txt Top-100 Brands Benchmark"
-task_categories:
-  - tabular-classification
-  - text-classification
-tags:
-  - google-ucp
-  - agentic-commerce
-  - a2a
-  - llms-txt
-  - ecommerce
-  - seo
-  - geo
-  - tabular
-size_categories:
-  - n<1K
-configs:
-  - config_name: default
-    data_files:
-      - split: train
-        path: "data/*.parquet"
----
-
-# 2026 Global Google UCP (`/.well-known/ucp`), Google A2A & `/llms.txt` Top-100 Brands Benchmark
-
-Live-measured dataset of **{total_brands} iconic global ecommerce, retail, EU, fintech, SaaS, and AI brands** audited by **Ultrathink Labs — [EuroCompliance Studio](https://eurocompliancestudio.com/ucp-leaderboard)**.
-
-- **Measured UTC:** `{measured_utc}`
-- **Google UCP (`/.well-known/ucp`) Live:** **{ucp_pct}%** ({ucp_count}/{total_brands}) — including **PayPal**, **Chewy**, **IKEA**, and Shopify Plus DTC leaders
-- **`/llms.txt` Live:** **{llms_pct}%** ({llms_count}/{total_brands})
-- **Google A2A Agent Card (`/.well-known/agent-card.json`) Live:** **{a2a_pct}%** ({a2a_count}/{total_brands})
-- **Actively Blocking AI Crawlers in `robots.txt`:** **{blocking_pct}%** ({blocking_count}/{total_brands})
-- **Global Mean Readiness Score:** **{avg_score} / 100**
-
-## Live Interactive Tools & Open APIs (Zero Server Storage)
-
-- **Interactive Top-100 Leaderboard & CSV:** https://eurocompliancestudio.com/ucp-leaderboard
-- **Head-to-Head Brand Battle Cards:** https://eurocompliancestudio.com/compare/allbirds-vs-amazon · https://eurocompliancestudio.com/compare/paypal-vs-stripe · https://eurocompliancestudio.com/compare/chewy-vs-amazon
-- **Live JSON API:** `GET https://api.eurocompliancestudio.com/v1/ucp-leaderboard` · `GET https://api.eurocompliancestudio.com/v1/ucp-audit?url=https://allbirds.com`
-- **Remote MCP Server (36 Read-Only Tools):** `POST https://api.eurocompliancestudio.com/mcp`
-
-## Schema ({len(schema_fields)} Columns)
-
-| Column | Arrow Type |
-| :--- | :--- |
-{schema_rows}
-"""
-                card_path.write_text(card, encoding="utf-8")
-                elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
-                receipt.append({
-                    "dataset_slug": slug,
-                    "actor_slug": "global-ucp-a2a-benchmark",
-                    "rows": table.num_rows,
-                    "columns": len(schema_fields),
-                    "parquet_bytes": pq_path.stat().st_size,
-                    "elapsed_ms": elapsed_ms,
-                    "status": "PASS",
-                })
-                print(f"PASS {slug}: {table.num_rows} rows, {len(schema_fields)} cols, {pq_path.stat().st_size} B ({elapsed_ms}ms)")
-        except Exception as exc:
-            print(f"WARN ultrathink-global-ucp-a2a-benchmark-2026: {exc}", file=sys.stderr)
+    # A failed snapshot must appear in the manifest even with --allow-partial.
+    t0 = time.perf_counter()
+    try:
+        info = build_benchmark(ROOT / "data" / "ucp_geo_benchmark_top100.json", OUT_DIR / BENCHMARK_SLUG)
+        print(f"PASS {BENCHMARK_SLUG}: {info['rows']} brands, {info['complete_count']} complete")
+    except Exception as exc:
+        info = {"dataset_slug": BENCHMARK_SLUG, "rows": 0, "status": "ERROR", "error": str(exc)[:180]}
+        print(f"WARN {BENCHMARK_SLUG}: {exc}", file=sys.stderr)
+    info["elapsed_ms"] = round((time.perf_counter() - t0) * 1000.0, 1)
+    receipt.append(info)
 
     manifest_path = OUT_DIR / "manifest.json"
     manifest_path.write_text(json.dumps({"built_utc": built_utc, "feeds": receipt}, indent=2), encoding="utf-8")

@@ -32,9 +32,15 @@ The benchmark returns its rows in `data[0].rows`. The SEC preview returns a sing
 - Use `X-API-Key` for a direct key when required. A successful HTTP response from `/v1/auth-check` still requires `valid` to be true for entitlement. Batch validation requires entitlement.
 - [RapidAPI](https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrathink-edge-data-seo-geo-api/pricing) uses its own proxy and credentials. Keep those separate from direct gateway keys.
 
+## Read benchmark coverage
+
+Use `data[0].measured_at_utc` for the observation date. This is a curated sample of 100 brands and includes EuroCompliance Studio. Each percentage counts detections in that full sample. `coverage` gives the number of recorded observations for each check. Absence of a detection cannot establish that a brand lacks the feature.
+
+When `partial` is true, use `data[0].rows` to see which brands have unavailable checks. Only complete rows receive a score and contribute to the mean. A null score or signal means the check was unavailable. The December 15 correction preserved the original collection time and removed the fallback scores for five unavailable brands. Historical responses cannot be reclassified beyond the flags recorded at collection time.
+
 ## Build an n8n workflow
 
-On self-hosted n8n, install [n8n-nodes-ultrathink-data@2.2.0](https://www.npmjs.com/package/n8n-nodes-ultrathink-data). Pick **Ultrathink Public Data** and run **Get the UCP Benchmark** with a manual trigger. This reads the saved benchmark without a key. Check its observation date before using the rows. [Import the inactive example](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/blob/v2.2.0/examples/public-benchmark.json).
+On self-hosted n8n, install [n8n-nodes-ultrathink-data@2.2.1](https://www.npmjs.com/package/n8n-nodes-ultrathink-data). Pick **Ultrathink Public Data** and run **Get the UCP Benchmark** with a manual trigger. This reads the saved benchmark without a key. Check its observation date before using the rows. [Import the inactive example](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/blob/v2.2.1/examples/public-benchmark.json).
 
 For a custom gateway or a saved API key, use **Ultrathink Data Intelligence**. The [workflow examples](n8n_templates) below use built-in HTTP and Code nodes and can be imported separately.
 

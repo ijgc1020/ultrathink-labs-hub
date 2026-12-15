@@ -10,7 +10,16 @@
     "a2a_agent_card_pct": 2.0,
     "blocking_ai_bots_count": 6,
     "blocking_ai_bots_pct": 6.0,
-    "avg_score": 52.1
+    "avg_score": 53.0,
+    "complete_count": 95,
+    "partial_count": 5,
+    "partial": true,
+    "coverage": {
+      "ucp": 95,
+      "llms_txt": 95,
+      "robots": 95,
+      "a2a": 95
+    }
   },
   "rows": [
     {
@@ -826,44 +835,6 @@
       "unavailable": []
     },
     {
-      "domain": "asos.com",
-      "brand": "ASOS",
-      "sector": "UK/EU Fashion",
-      "region": "UK/EU",
-      "score": 35,
-      "has_ucp": false,
-      "ucp_version": "",
-      "has_llms_txt": false,
-      "has_a2a": false,
-      "blocked_ai_bots": [],
-      "partial": true,
-      "unavailable": [
-        "ucp",
-        "llms.txt",
-        "robots.txt",
-        "a2a"
-      ]
-    },
-    {
-      "domain": "bestbuy.com",
-      "brand": "Best Buy",
-      "sector": "US Electronics",
-      "region": "US",
-      "score": 35,
-      "has_ucp": false,
-      "ucp_version": "",
-      "has_llms_txt": false,
-      "has_a2a": false,
-      "blocked_ai_bots": [],
-      "partial": true,
-      "unavailable": [
-        "ucp",
-        "llms.txt",
-        "robots.txt",
-        "a2a"
-      ]
-    },
-    {
       "domain": "bol.com",
       "brand": "Bol.com",
       "sector": "Benelux Marketplace",
@@ -876,25 +847,6 @@
       "blocked_ai_bots": [],
       "partial": false,
       "unavailable": []
-    },
-    {
-      "domain": "bombas.com",
-      "brand": "Bombas",
-      "sector": "DTC Ecommerce (Shopify)",
-      "region": "US",
-      "score": 35,
-      "has_ucp": false,
-      "ucp_version": "",
-      "has_llms_txt": false,
-      "has_a2a": false,
-      "blocked_ai_bots": [],
-      "partial": true,
-      "unavailable": [
-        "ucp",
-        "llms.txt",
-        "robots.txt",
-        "a2a"
-      ]
     },
     {
       "domain": "boohoo.com",
@@ -1010,7 +962,7 @@
     },
     {
       "domain": "elcorteingles.es",
-      "brand": "El Corte Ingl\u00e9s",
+      "brand": "El Corte Inglés",
       "sector": "ES Retail",
       "region": "ES",
       "score": 35,
@@ -1119,25 +1071,6 @@
       "blocked_ai_bots": [],
       "partial": false,
       "unavailable": []
-    },
-    {
-      "domain": "lululemon.com",
-      "brand": "Lululemon",
-      "sector": "Global Retail",
-      "region": "CA/Global",
-      "score": 35,
-      "has_ucp": false,
-      "ucp_version": "",
-      "has_llms_txt": false,
-      "has_a2a": false,
-      "blocked_ai_bots": [],
-      "partial": true,
-      "unavailable": [
-        "ucp",
-        "llms.txt",
-        "robots.txt",
-        "a2a"
-      ]
     },
     {
       "domain": "marksandspencer.com",
@@ -1278,25 +1211,6 @@
       "blocked_ai_bots": [],
       "partial": false,
       "unavailable": []
-    },
-    {
-      "domain": "uniqlo.com",
-      "brand": "Uniqlo",
-      "sector": "Global Apparel",
-      "region": "JP/Global",
-      "score": 35,
-      "has_ucp": false,
-      "ucp_version": "",
-      "has_llms_txt": false,
-      "has_a2a": false,
-      "blocked_ai_bots": [],
-      "partial": true,
-      "unavailable": [
-        "ucp",
-        "llms.txt",
-        "robots.txt",
-        "a2a"
-      ]
     },
     {
       "domain": "walmart.com",
@@ -1461,6 +1375,101 @@
       ],
       "partial": false,
       "unavailable": []
+    },
+    {
+      "domain": "asos.com",
+      "brand": "ASOS",
+      "sector": "UK/EU Fashion",
+      "region": "UK/EU",
+      "score": null,
+      "has_ucp": null,
+      "ucp_version": null,
+      "has_llms_txt": null,
+      "has_a2a": null,
+      "blocked_ai_bots": null,
+      "partial": true,
+      "unavailable": [
+        "ucp",
+        "llms.txt",
+        "robots.txt",
+        "a2a"
+      ]
+    },
+    {
+      "domain": "bestbuy.com",
+      "brand": "Best Buy",
+      "sector": "US Electronics",
+      "region": "US",
+      "score": null,
+      "has_ucp": null,
+      "ucp_version": null,
+      "has_llms_txt": null,
+      "has_a2a": null,
+      "blocked_ai_bots": null,
+      "partial": true,
+      "unavailable": [
+        "ucp",
+        "llms.txt",
+        "robots.txt",
+        "a2a"
+      ]
+    },
+    {
+      "domain": "bombas.com",
+      "brand": "Bombas",
+      "sector": "DTC Ecommerce (Shopify)",
+      "region": "US",
+      "score": null,
+      "has_ucp": null,
+      "ucp_version": null,
+      "has_llms_txt": null,
+      "has_a2a": null,
+      "blocked_ai_bots": null,
+      "partial": true,
+      "unavailable": [
+        "ucp",
+        "llms.txt",
+        "robots.txt",
+        "a2a"
+      ]
+    },
+    {
+      "domain": "lululemon.com",
+      "brand": "Lululemon",
+      "sector": "Global Retail",
+      "region": "CA/Global",
+      "score": null,
+      "has_ucp": null,
+      "ucp_version": null,
+      "has_llms_txt": null,
+      "has_a2a": null,
+      "blocked_ai_bots": null,
+      "partial": true,
+      "unavailable": [
+        "ucp",
+        "llms.txt",
+        "robots.txt",
+        "a2a"
+      ]
+    },
+    {
+      "domain": "uniqlo.com",
+      "brand": "Uniqlo",
+      "sector": "Global Apparel",
+      "region": "JP/Global",
+      "score": null,
+      "has_ucp": null,
+      "ucp_version": null,
+      "has_llms_txt": null,
+      "has_a2a": null,
+      "blocked_ai_bots": null,
+      "partial": true,
+      "unavailable": [
+        "ucp",
+        "llms.txt",
+        "robots.txt",
+        "a2a"
+      ]
     }
   ]
 }

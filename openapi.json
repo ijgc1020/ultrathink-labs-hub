@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Ultrathink Labs Global Edge Data, Google UCP, EU Compliance & x402 v2 Agent Decision API",
-    "version": "4.4.1",
+    "version": "4.5.0",
     "contact": {
       "name": "Ultrathink Labs",
       "email": "ijgc1020pr@gmail.com",
@@ -17,6 +17,467 @@
   ],
   "components": {
     "schemas": {
+      "UcpBenchmarkRow": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string",
+            "description": "Public storefront or site domain."
+          },
+          "brand": {
+            "type": "string",
+            "description": "Brand name in the sample."
+          },
+          "sector": {
+            "type": "string",
+            "description": "Industry grouping in the sample."
+          },
+          "region": {
+            "type": "string",
+            "description": "Market label in the sample."
+          },
+          "score": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Discovery score out of 100. Incomplete rows have no score."
+          },
+          "has_ucp": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "A UCP profile was detected. False means checked and absent. Null means unavailable."
+          },
+          "ucp_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Reported UCP version. An empty string means none was recorded. Null means the profile check was unavailable."
+          },
+          "has_llms_txt": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "An llms.txt file was detected. False means checked and absent. Null means unavailable."
+          },
+          "has_a2a": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "An A2A agent card was detected. False means checked and absent. Null means unavailable."
+          },
+          "blocked_ai_bots": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Tracked AI crawlers with observed robots.txt blocks. An empty array means none detected. Null means robots.txt was unavailable."
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "At least one check was unavailable. Exclude this row from score comparisons."
+          },
+          "unavailable": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ucp",
+                "llms.txt",
+                "robots.txt",
+                "a2a"
+              ]
+            },
+            "uniqueItems": true,
+            "description": "Checks without measurements for this domain. Corresponding signal values are null."
+          }
+        },
+        "required": [
+          "domain",
+          "brand",
+          "sector",
+          "region",
+          "score",
+          "has_ucp",
+          "ucp_version",
+          "has_llms_txt",
+          "has_a2a",
+          "blocked_ai_bots",
+          "partial",
+          "unavailable"
+        ],
+        "if": {
+          "properties": {
+            "partial": {
+              "const": true
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "score": {
+              "type": "null"
+            },
+            "unavailable": {
+              "minItems": 1
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "score": {
+              "type": "integer"
+            },
+            "unavailable": {
+              "maxItems": 0
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "unavailable": {
+                  "contains": {
+                    "const": "ucp"
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "has_ucp": {
+                  "type": "null"
+                },
+                "ucp_version": {
+                  "type": "null"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "has_ucp": {
+                  "not": {
+                    "type": "null"
+                  }
+                },
+                "ucp_version": {
+                  "not": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "unavailable": {
+                  "contains": {
+                    "const": "llms.txt"
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "has_llms_txt": {
+                  "type": "null"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "has_llms_txt": {
+                  "not": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "unavailable": {
+                  "contains": {
+                    "const": "robots.txt"
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "blocked_ai_bots": {
+                  "type": "null"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "blocked_ai_bots": {
+                  "not": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "unavailable": {
+                  "contains": {
+                    "const": "a2a"
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "has_a2a": {
+                  "type": "null"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "has_a2a": {
+                  "not": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "UcpBenchmarkSnapshot": {
+        "type": "object",
+        "properties": {
+          "measured_at_utc": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+            "description": "UTC measurement time of the stored sample. Requests do not rerun the checks."
+          },
+          "brands_audited": {
+            "type": "integer",
+            "const": 100,
+            "description": "Sample size including incomplete rows."
+          },
+          "complete_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Brands for which all four checks were available."
+          },
+          "partial_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Brands missing one or more checks."
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "True when partial_count is greater than zero."
+          },
+          "coverage": {
+            "type": "object",
+            "properties": {
+              "ucp": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100,
+                "description": "Brands with a known UCP result."
+              },
+              "llms_txt": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100,
+                "description": "Brands with a known llms.txt result."
+              },
+              "robots": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100,
+                "description": "Brands with a known robots.txt result."
+              },
+              "a2a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100,
+                "description": "Brands with a known A2A result."
+              }
+            },
+            "required": [
+              "ucp",
+              "llms_txt",
+              "robots",
+              "a2a"
+            ]
+          },
+          "ucp_adopted_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Brands with a detected UCP profile."
+          },
+          "ucp_adopted_pct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Percentage of the full sample. Divide ucp_adopted_count by brands_audited and multiply by 100."
+          },
+          "llms_txt_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Brands with a detected llms.txt file."
+          },
+          "llms_txt_pct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Percentage of the full sample. Divide llms_txt_count by brands_audited and multiply by 100."
+          },
+          "a2a_agent_card_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Brands with a detected A2A agent card."
+          },
+          "a2a_agent_card_pct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Percentage of the full sample. Divide a2a_agent_card_count by brands_audited and multiply by 100."
+          },
+          "blocking_ai_bots_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Brands with at least one tracked crawler blocked."
+          },
+          "blocking_ai_bots_pct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Percentage of the full sample. Divide blocking_ai_bots_count by brands_audited and multiply by 100."
+          },
+          "avg_score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Mean score of complete rows only."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UcpBenchmarkRow"
+            },
+            "minItems": 100,
+            "maxItems": 100,
+            "description": "Complete rows in descending score order, followed by incomplete rows without scores."
+          }
+        },
+        "required": [
+          "measured_at_utc",
+          "brands_audited",
+          "complete_count",
+          "partial_count",
+          "partial",
+          "coverage",
+          "ucp_adopted_count",
+          "ucp_adopted_pct",
+          "llms_txt_count",
+          "llms_txt_pct",
+          "a2a_agent_card_count",
+          "a2a_agent_card_pct",
+          "blocking_ai_bots_count",
+          "blocking_ai_bots_pct",
+          "avg_score",
+          "rows"
+        ]
+      },
+      "UcpBenchmark": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "latency_ms": {
+            "type": "number"
+          },
+          "count": {
+            "type": "integer",
+            "const": 1,
+            "description": "Number of snapshots. Find the brand count in data[0].brands_audited."
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "Present and true when any row in the snapshot is incomplete."
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UcpBenchmarkSnapshot"
+            },
+            "minItems": 1,
+            "maxItems": 1
+          }
+        },
+        "required": [
+          "provider",
+          "engine",
+          "latency_ms",
+          "count",
+          "data"
+        ],
+        "if": {
+          "properties": {
+            "data": {
+              "contains": {
+                "properties": {
+                  "partial": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "partial"
+          ],
+          "properties": {
+            "partial": {
+              "const": true
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "partial": {
+              "const": false
+            }
+          }
+        }
+      },
       "TokenResult": {
         "type": "object",
         "properties": {
@@ -2721,14 +3182,14 @@
     "/v1/ucp-leaderboard": {
       "get": {
         "operationId": "getUcpBenchmarkLeaderboard",
-        "summary": "2026 Global Google UCP (/.well-known/ucp), A2A & /llms.txt Adoption Benchmark Dataset (Top 100 Brands)",
+        "summary": "Stored UCP, A2A, llms.txt and robots.txt benchmark",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "One dated snapshot with check coverage and nullable measurements.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/UcpBenchmark"
                 }
               }
             }
@@ -2743,7 +3204,8 @@
             "description": "Required source unavailable. Retry later."
           }
         },
-        "security": []
+        "security": [],
+        "description": "Read data[0].measured_at_utc for the snapshot time and data[0].rows for all 100 brands. Check coverage before interpreting detection percentages. Missing checks are unknown. Only complete rows contribute to avg_score."
       }
     },
     "/v1/ucp-compare": {
@@ -2919,7 +3381,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1000,
-              "multipleOf": 0.000001
+              "multipleOf": 1e-06
             }
           },
           {
