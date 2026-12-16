@@ -172,6 +172,8 @@ For commercial rights, **full historical Parquet partitions**, automated daily s
 
 1. **Apify Store (Pay-Per-Event):** `https://apify.com/ultrathink-labs/{feed['actor_slug']}`
 2. **RapidAPI Hub (Commercial REST API Plans):** `https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrathink-edge-data-seo-geo-api/pricing`
+3. **EuroCompliance Studio & Remote MCP (50 REST APIs, 41 MCP Tools):** `https://eurocompliancestudio.com` · `https://api.eurocompliancestudio.com/mcp`
+4. **x402 Pay-Per-Call Agent APIs (Base & Solana USDC):** `https://api.eurocompliancestudio.com/.well-known/x402`
 """
 
 
@@ -321,58 +323,60 @@ An empty crawler list means the check found no tracked blocks. A null crawler li
     }
 
 
+def _run_one_feed(feed: dict[str, Any], built_utc: str) -> dict[str, Any]:
+    t0 = time.perf_counter()
+    try:
+        mod = load_actor_module(feed["actor_slug"])
+        rows = mod.collect_records(feed["cfg"])
+    except Exception as exc:
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        print(f"WARN {feed['dataset_slug']}: upstream exception ({exc}) ({elapsed_ms}ms)", file=sys.stderr)
+        return {"dataset_slug": feed["dataset_slug"], "rows": 0, "status": "ERROR", "error": str(exc)[:180], "elapsed_ms": elapsed_ms}
+    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+    if not rows:
+        print(f"WARN {feed['dataset_slug']}: 0 rows returned ({elapsed_ms}ms)", file=sys.stderr)
+        return {"dataset_slug": feed["dataset_slug"], "rows": 0, "status": "EMPTY", "elapsed_ms": elapsed_ms}
+
+    ds_dir = OUT_DIR / feed["dataset_slug"]
+    data_dir = ds_dir / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    df = normalize_for_parquet(rows)
+    pq_path = data_dir / "train-00000-of-00001.parquet"
+    jsonl_path = ds_dir / "sample.jsonl"
+    card_path = ds_dir / "README.md"
+
+    df.to_parquet(pq_path, index=False, engine="pyarrow", compression="snappy")
+    with jsonl_path.open("w", encoding="utf-8") as fh:
+        for r in rows:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+    # Read back via PyArrow to prove non-corrupt Parquet schema & row count
+    table = pq.read_table(pq_path)
+    assert table.num_rows == len(rows), f"Parquet row mismatch: {table.num_rows} != {len(rows)}"
+    schema_fields = [(f.name, str(f.type)) for f in table.schema]
+
+    card_path.write_text(render_dataset_card(feed, table.num_rows, schema_fields, built_utc), encoding="utf-8")
+    info = {
+        "dataset_slug": feed["dataset_slug"],
+        "actor_slug": feed["actor_slug"],
+        "rows": table.num_rows,
+        "columns": len(schema_fields),
+        "parquet_bytes": pq_path.stat().st_size,
+        "elapsed_ms": elapsed_ms,
+        "status": "PASS",
+    }
+    print(f"PASS {feed['dataset_slug']}: {table.num_rows} rows, {len(schema_fields)} cols, {pq_path.stat().st_size} B ({elapsed_ms}ms)")
+    return info
+
+
 def main() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     built_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    receipt: list[dict[str, Any]] = []
-
-    for feed in FEEDS:
-        t0 = time.perf_counter()
-        try:
-            mod = load_actor_module(feed["actor_slug"])
-            rows = mod.collect_records(feed["cfg"])
-        except Exception as exc:
-            elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
-            print(f"WARN {feed['dataset_slug']}: upstream exception ({exc}) ({elapsed_ms}ms)", file=sys.stderr)
-            receipt.append({"dataset_slug": feed["dataset_slug"], "rows": 0, "status": "ERROR", "error": str(exc)[:180], "elapsed_ms": elapsed_ms})
-            continue
-        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
-        if not rows:
-            print(f"WARN {feed['dataset_slug']}: 0 rows returned ({elapsed_ms}ms)", file=sys.stderr)
-            receipt.append({"dataset_slug": feed["dataset_slug"], "rows": 0, "status": "EMPTY", "elapsed_ms": elapsed_ms})
-            continue
-
-        ds_dir = OUT_DIR / feed["dataset_slug"]
-        data_dir = ds_dir / "data"
-        data_dir.mkdir(parents=True, exist_ok=True)
-
-        df = normalize_for_parquet(rows)
-        pq_path = data_dir / "train-00000-of-00001.parquet"
-        jsonl_path = ds_dir / "sample.jsonl"
-        card_path = ds_dir / "README.md"
-
-        df.to_parquet(pq_path, index=False, engine="pyarrow", compression="snappy")
-        with jsonl_path.open("w", encoding="utf-8") as fh:
-            for r in rows:
-                fh.write(json.dumps(r, ensure_ascii=False) + "\n")
-
-        # Read back via PyArrow to prove non-corrupt Parquet schema & row count
-        table = pq.read_table(pq_path)
-        assert table.num_rows == len(rows), f"Parquet row mismatch: {table.num_rows} != {len(rows)}"
-        schema_fields = [(f.name, str(f.type)) for f in table.schema]
-
-        card_path.write_text(render_dataset_card(feed, table.num_rows, schema_fields, built_utc), encoding="utf-8")
-        info = {
-            "dataset_slug": feed["dataset_slug"],
-            "actor_slug": feed["actor_slug"],
-            "rows": table.num_rows,
-            "columns": len(schema_fields),
-            "parquet_bytes": pq_path.stat().st_size,
-            "elapsed_ms": elapsed_ms,
-            "status": "PASS",
-        }
-        receipt.append(info)
-        print(f"PASS {feed['dataset_slug']}: {table.num_rows} rows, {len(schema_fields)} cols, {pq_path.stat().st_size} B ({elapsed_ms}ms)")
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        receipt: list[dict[str, Any]] = list(pool.map(lambda f: _run_one_feed(f, built_utc), FEEDS))
 
     # A failed snapshot must appear in the manifest even with --allow-partial.
     t0 = time.perf_counter()

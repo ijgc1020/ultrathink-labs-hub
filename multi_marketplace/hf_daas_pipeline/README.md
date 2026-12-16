@@ -16,7 +16,7 @@ Automated daily builder that converts **10 live Ultrathink Labs datasets** (9 pu
 
 ## Monetization Strategy (Sample-Public + Gated-Full)
 1. **Never publish full commercial history publicly.** Push only rolling daily evaluation samples (`CC-BY-NC-4.0`) and the open Top-100 UCP/A2A benchmark (`CC-BY-4.0`) to public Hugging Face repositories to rank in ML/quant search and Hugging Face Dataset Viewer.
-2. **Route commercial buyers to Apify Store (`27` live public Actors + 2 final Wave-2 queued), RapidAPI Hub, and EuroCompliance Studio** (`https://eurocompliancestudio.com`, `37+` Edge API endpoints, `36` Remote MCP tools), granting access to full commercial API tiers and automated daily pipelines.
+2. **Route commercial buyers to Apify Store (`29` live public Actors), RapidAPI Hub, and EuroCompliance Studio** (`https://eurocompliancestudio.com`, `50` Edge API endpoints, `41` Remote MCP tools, `6` x402 Base/Solana USDC endpoints), granting access to full commercial API tiers and automated daily pipelines.
 
 ## Run Locally
 ```bash
