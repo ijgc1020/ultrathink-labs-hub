@@ -19,7 +19,7 @@ jobs:
         run: python multi_marketplace/hf_daas_pipeline/build_daily_feeds.py --allow-partial
       - name: Archive daily Parquet manifest artifact
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: daily-parquet-feeds
           path: multi_marketplace/hf_daas_pipeline/datasets/manifest.json
