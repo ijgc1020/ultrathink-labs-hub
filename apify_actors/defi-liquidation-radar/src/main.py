@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import json
 import logging
 import math
@@ -10,8 +11,10 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from datetime import datetime, timezone
 from typing import Any
 
@@ -42,19 +45,48 @@ def flag(cfg, key, default=True):
     return value
 
 
+def _gunzip_bounded(raw, limit):
+    out = bytearray()
+    buf = raw
+    while buf:
+        dec = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        chunk = dec.decompress(buf, limit + 1 - len(out))
+        out.extend(chunk)
+        if len(out) > limit or dec.unconsumed_tail:
+            raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")
+        if not dec.eof:
+            raise RuntimeError("The source response was truncated.")
+        buf = dec.unused_data
+    return bytes(out)
+
+
 def request_text(url, payload=None, timeout=15, agent="UltrathinkLabs/1.1", limit=4_000_000):
     headers = {"User-Agent": agent, "Accept": "application/json, application/xml, text/html, */*",
-               "Accept-Encoding": "identity"}
+               "Accept-Encoding": "gzip, identity"}
     data = None
     if payload is not None:
         data = json.dumps(payload, allow_nan=False).encode()
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(url, data=data, headers=headers)
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        raw = response.read(limit + 1)
-    if len(raw) > limit:
-        raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")
-    return raw.decode("utf-8-sig")
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                raw = response.read(limit + 1)
+                if len(raw) > limit:
+                    raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")
+                if response.headers.get("Content-Encoding", "").lower() == "gzip":
+                    raw = _gunzip_bounded(raw, limit)
+            return raw.decode("utf-8-sig")
+        except urllib.error.HTTPError as exc:
+            if attempt == 0 and exc.code in (429, 500, 502, 503, 504):
+                time.sleep(0.5)
+                continue
+            raise
+        except urllib.error.URLError:
+            if attempt == 0:
+                time.sleep(0.4)
+                continue
+            raise
 
 
 def post_json(url, payload=None, timeout=20):
@@ -80,11 +112,10 @@ def selected_chains(value):
 
 def fetch_positions(chains, ceiling, scan_limit):
     LOG.warning(SOURCE_NOTICE)
-    collected = []
-    while len(collected) < scan_limit:
-        take = min(250, scan_limit - len(collected))
+
+    def _fetch_page(skip, take):
         query = f"""{{
-          marketPositions(first: {take}, skip: {len(collected)}, orderBy: BorrowShares, orderDirection: Desc,
+          marketPositions(first: {take}, skip: {skip}, orderBy: BorrowShares, orderDirection: Desc,
             where: {{ healthFactor_gte: 0, healthFactor_lte: {ceiling}, chainId_in: {json.dumps(chains)} }}) {{
             items {{
               healthFactor user {{ address }} state {{ borrowAssetsUsd collateralUsd }}
@@ -103,16 +134,47 @@ def fetch_positions(chains, ceiling, scan_limit):
         page = (result.get("data") or {}).get("marketPositions")
         if result.get("errors") or not isinstance(page, dict) or not isinstance(page.get("items"), list):
             raise RuntimeError("Morpho returned incomplete market data. " + SOURCE_NOTICE)
-        batch = page["items"]
-        collected.extend(batch[:take])
         total = (page.get("pageInfo") or {}).get("countTotal")
-        if type(total) is int and 0 <= total <= len(collected):
-            break
-        if not batch and isinstance(total, int) and total > len(collected):
-            raise RuntimeError("Morpho stopped before the end of the requested page range.")
         if total is not None and (type(total) is not int or total < 0):
             raise RuntimeError("Morpho returned an invalid page count.")
-        if len(batch) < take and total is None:
+        return page["items"][:take], total
+
+    first_take = min(250, scan_limit)
+    first_batch, total = _fetch_page(0, first_take)
+    collected = list(first_batch)
+    if type(total) is int and 0 <= total <= len(collected):
+        return collected
+    if not first_batch and isinstance(total, int) and total > len(collected):
+        raise RuntimeError("Morpho stopped before the end of the requested page range.")
+    if len(first_batch) < first_take and total is None:
+        return collected
+
+    if isinstance(total, int) and total > len(collected) and len(collected) < scan_limit and len(first_batch) == first_take:
+        target = min(scan_limit, total)
+        stride = len(first_batch)
+        offsets = [(skip, min(stride, target - skip)) for skip in range(len(collected), target, stride)]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(offsets))) as pool:
+            pages = list(pool.map(lambda args: _fetch_page(*args), offsets))
+        short = False
+        for (skip, expected_take), (batch, page_total) in zip(offsets, pages):
+            if not batch and isinstance(page_total, int) and page_total > len(collected):
+                raise RuntimeError("Morpho stopped before the end of the requested page range.")
+            collected.extend(batch)
+            if len(batch) < expected_take:
+                short = True
+                break
+        if not short:
+            return collected
+
+    while len(collected) < scan_limit:
+        take = min(250, scan_limit - len(collected))
+        batch, page_total = _fetch_page(len(collected), take)
+        collected.extend(batch)
+        if type(page_total) is int and 0 <= page_total <= len(collected):
+            break
+        if not batch and isinstance(page_total, int) and page_total > len(collected):
+            raise RuntimeError("Morpho stopped before the end of the requested page range.")
+        if len(batch) < take and page_total is None:
             break
     return collected
 

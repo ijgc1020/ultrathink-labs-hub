@@ -11,9 +11,9 @@
         60
       ],
       "parameters": {
-        "content": "## Podcast Guest Booking Lead Gen Pipeline\n- **Schedule:** Tuesdays 11:00 UTC\n- **Actor:** `ultrathink-labs/podcast-leads-transcript-finder`\n- **Routing:** Only podcasts with verified RSS `<itunes:email>` host emails route to outreach.",
+        "content": "## Podcast Guest Booking & Transcript Lead Gen Pipeline\n- **Schedule:** Tuesdays 11:00 UTC\n- **Actor:** `ultrathink-labs/podcast-leads-transcript-finder`\n- **Routing:** The actor intentionally leaves `host_email` blank (`\"\"`) to avoid personal email scraping. Podcasts with published episode transcripts (`has_transcript === true` or non-empty `transcript_urls`) route to high-priority outreach alerts with their website and transcript links.",
         "width": 440,
-        "height": 180
+        "height": 220
       }
     },
     {
@@ -83,7 +83,7 @@
         320
       ],
       "parameters": {
-        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const email = String(r.host_email || '').trim().toLowerCase();\n  const key = email || r.feed_url || r.podcast_name;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const hi = email.includes('@');\n  out.push({ json: { ...r, _priority_score: hi ? 95 : 25, _high_priority: hi, _alert_line: `Podcast Lead [${r.podcast_name}] Host=${r.host_name} Email=${email}` } });\n}\nreturn out;"
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = String(r.feed_url || r.collection_id || r.website_url || r.podcast_name || (r.error ? `err:${r.error}` : '')).trim().toLowerCase();\n  if (!key || seen.has(key)) continue;\n  seen.add(key);\n  const transcriptUrls = Array.isArray(r.transcript_urls) ? r.transcript_urls.filter(Boolean) : [];\n  const website = String(r.website_url || '').trim();\n  const hasTranscript = r.has_transcript === true || transcriptUrls.length > 0;\n  const hi = !r.error && hasTranscript;\n  const transcriptCount = transcriptUrls.length || (r.has_transcript === true ? 1 : 0);\n  const firstTranscript = transcriptUrls[0] || '';\n  const alertLine = r.error\n    ? `Podcast Lead Incomplete [${r.podcast_name || key}] Error=${r.error}`\n    : `Podcast Lead [${r.podcast_name || 'Unknown'}] Host=${r.host_name || 'unknown'} | Transcripts=${transcriptCount} | Website=${website || 'none'}${firstTranscript ? ` | Transcript=${firstTranscript}` : ''}`;\n  out.push({ json: { ...r, _priority_score: hi ? 95 : 25, _high_priority: hi, _alert_line: alertLine } });\n}\nreturn out;"
       }
     },
     {

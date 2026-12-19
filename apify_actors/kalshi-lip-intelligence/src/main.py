@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import json
 import logging
 import math
@@ -10,8 +11,10 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from datetime import datetime, timezone
 from typing import Any
 
@@ -42,19 +45,59 @@ def flag(cfg, key, default=True):
     return value
 
 
+def _gunzip_bounded(raw, limit):
+    out = bytearray()
+    buf = raw
+    while buf:
+        dec = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        remaining = limit + 1 - len(out)
+        chunk = dec.decompress(buf, remaining)
+        out.extend(chunk)
+        if len(out) > limit or dec.unconsumed_tail:
+            raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")
+        if not dec.eof:
+            raise RuntimeError("The source response was truncated.")
+        buf = dec.unused_data
+    return bytes(out)
+
+
+def _read_bounded_bytes(response, limit):
+    raw = response.read(limit + 1)
+    if len(raw) > limit:
+        raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")
+    if response.headers.get("Content-Encoding", "").lower() == "gzip":
+        return _gunzip_bounded(raw, limit)
+    return raw
+
+
 def request_text(url, payload=None, timeout=15, agent="UltrathinkLabs/1.1", limit=4_000_000):
     headers = {"User-Agent": agent, "Accept": "application/json, application/xml, text/html, */*",
-               "Accept-Encoding": "identity"}
+               "Accept-Encoding": "gzip, identity"}
     data = None
     if payload is not None:
         data = json.dumps(payload, allow_nan=False).encode()
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(url, data=data, headers=headers)
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        raw = response.read(limit + 1)
-    if len(raw) > limit:
-        raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")
-    return raw.decode("utf-8-sig")
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                raw = _read_bounded_bytes(response, limit)
+            return raw.decode("utf-8-sig")
+        except urllib.error.HTTPError as exc:
+            if attempt == 0 and exc.code in (429, 500, 502, 503, 504):
+                ra = exc.headers.get("Retry-After") if exc.headers else None
+                try:
+                    delay = min(3.0, max(0.2, float(ra))) if ra else 0.5
+                except ValueError:
+                    delay = 0.5
+                time.sleep(delay)
+                continue
+            raise
+        except urllib.error.URLError:
+            if attempt == 0:
+                time.sleep(0.4)
+                continue
+            raise
 
 
 def get_json(url, timeout=15):
@@ -203,35 +246,61 @@ def collect_records(cfg):
     now = datetime.now(timezone.utc)
     candidates, capped = discover(now, minimum, pages)
     series_count, fees = {}, {}
-    results, scanned, failed = [], 0, 0
+    selected = []
     for row in candidates:
-        if scanned >= limit:
+        if len(selected) >= limit:
             break
         series = row["series"]
         group = series or row["ticker"]
         if series_count.get(group, 0) >= 2:
             continue
         series_count[group] = series_count.get(group, 0) + 1
-        scanned += 1
-        if series not in fees:
-            try:
-                if not series:
-                    raise ValueError("Series unavailable.")
-                time.sleep(0.12)
-                info = get_json(KALSHI + "/series/" + series, timeout=8)["series"]
-                fees[series] = str(info.get("fee_type") or "unknown")
-            except LOOKUP_ERRORS + (KeyError,):
-                fees[series] = "unknown"
-        fee = fees[series]
+        selected.append(row)
+    scanned = len(selected)
+    unique_series = list(dict.fromkeys(r["series"] for r in selected if r["series"]))
+
+    def _fetch_fee(series_name):
+        try:
+            info = get_json(KALSHI + "/series/" + series_name, timeout=8)["series"]
+            return series_name, str(info.get("fee_type") or "unknown")
+        except LOOKUP_ERRORS + (KeyError,):
+            return series_name, "unknown"
+
+    if len(unique_series) <= 1:
+        for s in unique_series:
+            k, v = _fetch_fee(s)
+            fees[k] = v
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(6, len(unique_series))) as pool:
+            for k, v in pool.map(_fetch_fee, unique_series):
+                fees[k] = v
+
+    results, failed, eligible = [], 0, []
+    for row in selected:
+        fee = fees.get(row["series"], "unknown") if row["series"] else "unknown"
         if no_maker and fee != "quadratic":
             if fee == "unknown":
                 failed += 1
             continue
-        time.sleep(0.12)
+        eligible.append((row, fee))
+
+    def _fetch_book(item):
+        row, fee = item
         try:
-            data = get_json(KALSHI+"/markets/"+row["ticker"]+"/orderbook", timeout=10)
+            data = get_json(KALSHI + "/markets/" + row["ticker"] + "/orderbook", timeout=10)
             sides = estimate_sides(row, data.get("orderbook_fp"), budget)
+            return row, fee, sides, False
         except LOOKUP_ERRORS:
+            return row, fee, None, True
+
+    if len(eligible) <= 1:
+        book_outcomes = [_fetch_book(it) for it in eligible]
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(6, len(eligible))) as pool:
+            book_outcomes = list(pool.map(_fetch_book, eligible))
+
+    for row, fee, sides, err in book_outcomes:
+        if err:
             failed += 1
             continue
         if sides:

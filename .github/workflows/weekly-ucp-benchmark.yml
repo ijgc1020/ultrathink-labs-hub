@@ -17,6 +17,8 @@ jobs:
           python-version: '3.12'
       - name: Run Top-100 Global UCP/A2A/llms.txt Benchmark
         run: python scripts/benchmark_top100_ucp_geo.py
+      - name: Verify benchmark unit tests before committing
+        run: python -m unittest discover -s test -p 'test_benchmark.py' -v
       - name: Commit updated JSON benchmark if changed
         run: |
           git config user.name "ultrathink-bot"

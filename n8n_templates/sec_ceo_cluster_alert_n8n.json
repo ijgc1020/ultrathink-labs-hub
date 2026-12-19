@@ -11,9 +11,9 @@
         60
       ],
       "parameters": {
-        "content": "## SEC EDGAR Form 4 Cash-Buy Monitor\n- **Schedule:** Every 4h on market weekdays\n- **Actor:** `ultrathink-labs/sec-edgar-insider-clusters`\n- **Routing:** C-Suite or >=$100k cash buys trigger high-priority trading alerts.",
+        "content": "## SEC EDGAR Form 4 Cash-Buy Monitor\n- **Schedule:** Every 4h on market weekdays\n- **Actor:** `ultrathink-labs/sec-edgar-insider-clusters`\n- **Required Setup:** Replace `secUserAgent` (`YourCompany compliance@example.com`) with your real organization name and contact email per SEC EDGAR fair-access policy (the actor rejects `@example.com` placeholders until updated).\n- **Routing:** C-Suite or >=$100k cash buys trigger high-priority trading alerts.",
         "width": 440,
-        "height": 180
+        "height": 220
       }
     },
     {
@@ -65,7 +65,7 @@
         "url": "https://api.apify.com/v2/acts/ultrathink-labs~sec-edgar-insider-clusters/run-sync-get-dataset-items",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\"secUserAgent\": \"YourCompany compliance@yourdomain.com\", \"maxFilingsToInspect\": 30, \"minPurchaseUsd\": 25000}",
+        "jsonBody": "{\"secUserAgent\": \"YourCompany compliance@example.com\", \"maxFilingsToInspect\": 30, \"minPurchaseUsd\": 25000}",
         "options": {
           "timeout": 60000
         },

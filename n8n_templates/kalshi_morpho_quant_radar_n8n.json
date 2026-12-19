@@ -26,9 +26,9 @@
         60
       ],
       "parameters": {
-        "content": "## Production Routing\n- `IF` node (v2 schema) routes `_high_priority === true` to BOTH Executive Alert AND Full CRM Archive (preserving all upstream fields).\n- All HTTP calls include 60s timeouts and valid `JSON.stringify` bodies.",
+        "content": "## Before running\nSelect a saved Apify Authorization header credential on the Actor step. Check costs, schedule and alert destinations. Test the scoring step with pinned sample data before enabling delivery.",
         "width": 460,
-        "height": 160
+        "height": 200
       }
     },
     {
@@ -67,7 +67,7 @@
         "specifyBody": "json",
         "jsonBody": "{\"budgetPerMarketUsd\": 200, \"minDailyPoolUsd\": 20, \"maxMarketsToScan\": 40, \"onlyZeroMakerFee\": true}",
         "options": {
-          "timeout": 60000
+          "timeout": 120000
         },
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth"
@@ -83,7 +83,7 @@
         320
       ],
       "parameters": {
-        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = r.ticker ? `${r.ticker}:${r.side || ''}` : JSON.stringify(r).slice(0, 60);\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const pool = Number(r.daily_pool_usd || 0);\n  const hi = pool >= 50;\n  out.push({ json: { ...r, _priority_score: hi ? 90 : 45, _high_priority: hi, _alert_line: `Kalshi LIP [${r.ticker || ''}${r.side ? ' ' + r.side : ''}] Series=${r.series || ''} | Daily Pool=$${pool} | Est Daily ROI=${r.est_daily_roi_pct ?? 0}%` } });\n}\nreturn out;"
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  if (!r.ticker || r.error) continue;\n  const key = `${r.ticker}:${r.side || ''}`;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const pool = r.daily_pool_usd != null ? Number(r.daily_pool_usd) : NaN;\n  const hi = Number.isFinite(pool) && pool >= 50;\n  const roi = r.est_daily_roi_pct != null && Number.isFinite(Number(r.est_daily_roi_pct)) ? `${r.est_daily_roi_pct}%` : 'n/a';\n  out.push({ json: { ...r, _priority_score: hi ? 90 : 45, _high_priority: hi, _alert_line: `Kalshi LIP [${r.ticker}${r.side ? ' ' + r.side : ''}] Series=${r.series || ''} | Daily Pool=${Number.isFinite(pool) ? '$' + pool : 'n/a'} | Est Daily ROI=${roi}` } });\n}\nreturn out;"
       }
     },
     {

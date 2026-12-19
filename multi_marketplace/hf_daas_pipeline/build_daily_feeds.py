@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
 import time
 from datetime import datetime, timezone
@@ -114,7 +115,7 @@ def normalize_for_parquet(rows: list[dict[str, Any]]) -> pd.DataFrame:
         flat: dict[str, Any] = {}
         for k, v in row.items():
             if isinstance(v, (dict, list)):
-                flat[k] = json.dumps(v, ensure_ascii=False)
+                flat[k] = json.dumps(v, ensure_ascii=False, allow_nan=False)
             else:
                 flat[k] = v
         cleaned.append(flat)
@@ -124,6 +125,7 @@ def normalize_for_parquet(rows: list[dict[str, Any]]) -> pd.DataFrame:
 def render_dataset_card(feed: dict[str, Any], row_count: int, schema_fields: list[tuple[str, str]], built_utc: str) -> str:
     tags_yaml = "\n".join(f"  - {t}" for t in feed["tags"])
     schema_rows = "\n".join(f"| `{name}` | `{dtype}` |" for name, dtype in schema_fields)
+    hf_namespace = os.environ.get("HF_NAMESPACE", "ijgc1020").strip() or "ijgc1020"
     return f"""---
 license: cc-by-nc-4.0
 pretty_name: "{feed['pretty_name']}"
@@ -155,7 +157,7 @@ configs:
 ```python
 from datasets import load_dataset
 
-ds = load_dataset("ijgc1020/{feed['dataset_slug']}", split="train")
+ds = load_dataset("{hf_namespace}/{feed['dataset_slug']}", split="train")
 print(ds.to_pandas().head())
 ```
 
@@ -328,46 +330,55 @@ def _run_one_feed(feed: dict[str, Any], built_utc: str) -> dict[str, Any]:
     try:
         mod = load_actor_module(feed["actor_slug"])
         rows = mod.collect_records(feed["cfg"])
+        if not rows:
+            elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+            print(f"WARN {feed['dataset_slug']}: 0 rows returned ({elapsed_ms}ms)", file=sys.stderr)
+            return {"dataset_slug": feed["dataset_slug"], "rows": 0, "status": "EMPTY", "elapsed_ms": elapsed_ms}
+
+        ds_dir = OUT_DIR / feed["dataset_slug"]
+        data_dir = ds_dir / "data"
+        data_dir.mkdir(parents=True, exist_ok=True)
+
+        df = normalize_for_parquet(rows)
+        pq_path = data_dir / "train-00000-of-00001.parquet"
+        jsonl_path = ds_dir / "sample.jsonl"
+        card_path = ds_dir / "README.md"
+
+        df.to_parquet(pq_path, index=False, engine="pyarrow", compression="snappy")
+        with jsonl_path.open("w", encoding="utf-8") as fh:
+            for r in rows:
+                fh.write(json.dumps(r, ensure_ascii=False, allow_nan=False) + "\n")
+
+        # Read back via PyArrow to prove non-corrupt Parquet schema & row count
+        table = pq.read_table(pq_path)
+        if table.num_rows != len(rows):
+            raise ValueError(f"Parquet row mismatch: {table.num_rows} != {len(rows)}")
+        schema_fields = [(f.name, str(f.type)) for f in table.schema]
+
+        card_path.write_text(render_dataset_card(feed, table.num_rows, schema_fields, built_utc), encoding="utf-8")
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        info = {
+            "dataset_slug": feed["dataset_slug"],
+            "actor_slug": feed["actor_slug"],
+            "rows": table.num_rows,
+            "columns": len(schema_fields),
+            "parquet_bytes": pq_path.stat().st_size,
+            "elapsed_ms": elapsed_ms,
+            "status": "PASS",
+        }
+        print(f"PASS {feed['dataset_slug']}: {table.num_rows} rows, {len(schema_fields)} cols, {pq_path.stat().st_size} B ({elapsed_ms}ms)")
+        return info
     except Exception as exc:
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
-        print(f"WARN {feed['dataset_slug']}: upstream exception ({exc}) ({elapsed_ms}ms)", file=sys.stderr)
-        return {"dataset_slug": feed["dataset_slug"], "rows": 0, "status": "ERROR", "error": str(exc)[:180], "elapsed_ms": elapsed_ms}
-    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
-    if not rows:
-        print(f"WARN {feed['dataset_slug']}: 0 rows returned ({elapsed_ms}ms)", file=sys.stderr)
-        return {"dataset_slug": feed["dataset_slug"], "rows": 0, "status": "EMPTY", "elapsed_ms": elapsed_ms}
-
-    ds_dir = OUT_DIR / feed["dataset_slug"]
-    data_dir = ds_dir / "data"
-    data_dir.mkdir(parents=True, exist_ok=True)
-
-    df = normalize_for_parquet(rows)
-    pq_path = data_dir / "train-00000-of-00001.parquet"
-    jsonl_path = ds_dir / "sample.jsonl"
-    card_path = ds_dir / "README.md"
-
-    df.to_parquet(pq_path, index=False, engine="pyarrow", compression="snappy")
-    with jsonl_path.open("w", encoding="utf-8") as fh:
-        for r in rows:
-            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
-
-    # Read back via PyArrow to prove non-corrupt Parquet schema & row count
-    table = pq.read_table(pq_path)
-    assert table.num_rows == len(rows), f"Parquet row mismatch: {table.num_rows} != {len(rows)}"
-    schema_fields = [(f.name, str(f.type)) for f in table.schema]
-
-    card_path.write_text(render_dataset_card(feed, table.num_rows, schema_fields, built_utc), encoding="utf-8")
-    info = {
-        "dataset_slug": feed["dataset_slug"],
-        "actor_slug": feed["actor_slug"],
-        "rows": table.num_rows,
-        "columns": len(schema_fields),
-        "parquet_bytes": pq_path.stat().st_size,
-        "elapsed_ms": elapsed_ms,
-        "status": "PASS",
-    }
-    print(f"PASS {feed['dataset_slug']}: {table.num_rows} rows, {len(schema_fields)} cols, {pq_path.stat().st_size} B ({elapsed_ms}ms)")
-    return info
+        print(f"WARN {feed['dataset_slug']}: feed build exception ({exc}) ({elapsed_ms}ms)", file=sys.stderr)
+        return {
+            "dataset_slug": feed["dataset_slug"],
+            "actor_slug": feed["actor_slug"],
+            "rows": 0,
+            "status": "ERROR",
+            "error": str(exc)[:180],
+            "elapsed_ms": elapsed_ms,
+        }
 
 
 def main() -> None:

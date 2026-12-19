@@ -7,7 +7,10 @@ import json
 import os
 import re
 import sys
+import time
+import urllib.error
 import urllib.request
+import zlib
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -35,9 +38,43 @@ def _list_notices(data, key):
     return [row for row in values if isinstance(row, dict)]
 
 
-def _fetch(req):
-    with urllib.request.urlopen(req, timeout=20) as response:
-        return json.loads(response.read(8_000_000).decode('utf8'))
+def _gunzip_bounded(raw: bytes, limit: int) -> bytes:
+    out = bytearray()
+    buf = raw
+    while buf:
+        dec = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        chunk = dec.decompress(buf, limit + 1 - len(out))
+        out.extend(chunk)
+        if len(out) > limit or dec.unconsumed_tail:
+            raise ValueError("Portal response exceeded safe size limit.")
+        if not dec.eof:
+            raise ValueError("Portal gzip response was truncated.")
+        buf = dec.unused_data
+    return bytes(out)
+
+
+def _fetch(req, limit: int = 8_000_000):
+    if not req.has_header("Accept-encoding"):
+        req.add_header("Accept-Encoding", "gzip, identity")
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=20) as response:
+                raw = response.read(limit + 1)
+                if len(raw) > limit:
+                    raise ValueError("Portal response exceeded safe size limit.")
+                if response.headers.get("Content-Encoding", "").lower() == "gzip":
+                    raw = _gunzip_bounded(raw, limit)
+                return json.loads(raw.decode('utf8'))
+        except urllib.error.HTTPError as exc:
+            if attempt == 0 and exc.code in (429, 500, 502, 503, 504):
+                time.sleep(0.5)
+                continue
+            raise
+        except urllib.error.URLError:
+            if attempt == 0:
+                time.sleep(0.4)
+                continue
+            raise
 
 
 def _recent(stamp, since):

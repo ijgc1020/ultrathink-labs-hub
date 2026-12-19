@@ -11,9 +11,9 @@
         60
       ],
       "parameters": {
-        "content": "## AI-Search GEO & Bot-Blocking Regression Monitor\n- **Schedule:** Weekly Monday 07:00 UTC\n- **Actor:** `ultrathink-labs/technical-seo-audit-pro`\n- **Routing:** Alerts whenever `/llms.txt` disappears or `robots.txt` blocks GPTBot/ClaudeBot/PerplexityBot.",
+        "content": "## AI-Search GEO & Bot-Blocking Regression Monitor\n- **Schedule:** Weekly Monday 07:00 UTC\n- **Actor:** `ultrathink-labs/technical-seo-audit-pro`\n- **Routing:** Alerts whenever verified checks show `/llms.txt` missing or `robots.txt` blocking GPTBot/ClaudeBot/PerplexityBot. Failed, partial, or null-scored checks stay in the archive without firing false alerts.",
         "width": 440,
-        "height": 180
+        "height": 200
       }
     },
     {
@@ -83,7 +83,7 @@
         320
       ],
       "parameters": {
-        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = r.final_url || r.url;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const blocked = Array.isArray(r.blocked_ai_bots) ? r.blocked_ai_bots.length : 0;\n  const hi = !r.has_llms_txt || blocked > 0;\n  out.push({ json: { ...r, _priority_score: hi ? 94 : 30, _high_priority: hi, _alert_line: `GEO Alert [${r.url}] Score=${r.ai_geo_score}/100 | llms.txt=${r.has_llms_txt} | BlockedBots=${blocked}` } });\n}\nreturn out;"
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = r.final_url || r.url || (r.error ? `err:${r.error}` : '');\n  if (!key || seen.has(key)) continue;\n  seen.add(key);\n  const geo = typeof r.ai_geo_score === 'number' && Number.isFinite(r.ai_geo_score) ? r.ai_geo_score : null;\n  const hasLlms = typeof r.has_llms_txt === 'boolean' ? r.has_llms_txt : null;\n  const blocked = Array.isArray(r.blocked_ai_bots) ? r.blocked_ai_bots.length : null;\n  const incomplete = Boolean(r.error) || r.status === 'error' || r.partial === true || geo === null || hasLlms === null || blocked === null;\n  const hi = !incomplete && (hasLlms === false || blocked > 0);\n  const alertLine = incomplete\n    ? `GEO Check Incomplete [${r.url || key}] ${r.error ? `Error=${r.error}` : 'partial or unverified discovery checks'}`\n    : `GEO Alert [${r.url || key}] Score=${geo}/100 | llms.txt=${hasLlms} | BlockedBots=${blocked}`;\n  out.push({ json: { ...r, _priority_score: hi ? 94 : 30, _high_priority: hi, _alert_line: alertLine } });\n}\nreturn out;"
       }
     },
     {

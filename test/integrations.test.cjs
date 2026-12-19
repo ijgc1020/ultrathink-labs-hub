@@ -27,7 +27,15 @@ test('Postman examples cover every documented path and method once', () => {
         assert.ok(api.paths[p].get.responses['402'].headers['PAYMENT-REQUIRED'],p);
       }
     } else {
-      assert.ok(request.header.some(h=>h.key==='X-API-Key' && h.value==='{{ULTRATHINK_API_KEY}}'),p);
+      const apiKeyHeader = request.header.find(h=>h.key==='X-API-Key' && h.value==='{{ULTRATHINK_API_KEY}}');
+      assert.ok(apiKeyHeader,p);
+      const sec = api.paths[p][request.method.toLowerCase()].security || [];
+      const requiresApiKey = sec.length > 0 && sec.every(req => Object.hasOwn(req, 'ApiKeyAuth'));
+      if (requiresApiKey) {
+        assert.notEqual(apiKeyHeader.disabled,true,p);
+      } else {
+        assert.equal(apiKeyHeader.disabled,true,p);
+      }
     }
     if (request.method==='POST') {
       assert.ok(request.body.raw,p);
@@ -210,4 +218,61 @@ test('comparison rejects partial signals, unmeasured scores and contradictory ou
     Object.assign(p.data[0].domain_a,change);
     rejects(p);
   }
+});
+
+test('SEC Form 4 template uses reserved @example.com placeholder to trigger fast-fail validation', () => {
+  const [,wf]=workflows.find(([file])=>file==='sec_ceo_cluster_alert_n8n.json');
+  const httpNode=wf.nodes.find(n=>n.type.endsWith('.httpRequest') && n.parameters.url.includes('sec-edgar-insider-clusters'));
+  const body=JSON.parse(httpNode.parameters.jsonBody);
+  assert.equal(body.secUserAgent,'YourCompany compliance@example.com');
+  const sticky=wf.nodes.find(n=>n.id==='sticky-setup');
+  assert.match(sticky.parameters.content,/secUserAgent/i);
+});
+
+test('Podcast template routes on transcript and website signals without requiring host_email', () => {
+  const output=format('podcast_',[
+    {podcast_name:'Founders Weekly',host_name:'Ada',host_email:'',feed_url:'https://a.example/rss',website_url:'https://founders.example',has_transcript:true,transcript_urls:['https://a.example/ep1.vtt']},
+    {podcast_name:'Founders Weekly Duplicate',host_name:'Ada',host_email:'',feed_url:'https://a.example/rss',website_url:'https://founders.example',has_transcript:true,transcript_urls:['https://a.example/ep1.vtt']},
+    {podcast_name:'AI Engineering Pod',host_name:'Grace',host_email:'',feed_url:'https://b.example/rss',website_url:'https://ai.example',has_transcript:false,transcript_urls:['https://b.example/ep2.srt']},
+    {podcast_name:'Audio Only Show',host_name:'Lin',host_email:'',feed_url:'https://c.example/rss',website_url:'https://audio.example',has_transcript:false,transcript_urls:[]},
+    {podcast_name:'Unchecked Show',host_name:'Sam',host_email:'',feed_url:'https://d.example/rss',website_url:'',has_transcript:null,transcript_urls:[]},
+    {podcast_name:'Failed Feed',host_name:'',host_email:'',feed_url:'https://e.example/rss',error:'timeout',has_transcript:true,transcript_urls:['https://e.example/ep1.vtt']},
+  ]);
+  assert.deepEqual(Array.from(output,r=>r._high_priority),[true,true,false,false,false]);
+  assert.match(output[0]._alert_line,/Founders Weekly/);
+  assert.match(output[0]._alert_line,/https:\/\/founders\.example/);
+  assert.match(output[0]._alert_line,/https:\/\/a\.example\/ep1\.vtt/);
+  assert.doesNotMatch(output[0]._alert_line,/Email=/);
+  assert.match(output[4]._alert_line,/Incomplete/i);
+});
+
+test('llms.txt GEO monitor guards error, partial and null checks against false alerts', () => {
+  const output=format('llms_txt_geo_',[
+    {url:'https://healthy.example',ai_geo_score:85,has_llms_txt:true,blocked_ai_bots:[],partial:false},
+    {url:'https://missing-llms.example',ai_geo_score:0,has_llms_txt:false,blocked_ai_bots:[],partial:false},
+    {url:'https://blocked-bot.example',ai_geo_score:70,has_llms_txt:true,blocked_ai_bots:['gptbot'],partial:false},
+    {url:'https://errored.example',error:'timeout',ai_geo_score:0,has_llms_txt:false,blocked_ai_bots:['gptbot']},
+    {url:'https://partial.example',ai_geo_score:40,has_llms_txt:false,blocked_ai_bots:[],partial:true},
+    {url:'https://null-score.example',ai_geo_score:null,has_llms_txt:false,blocked_ai_bots:[],partial:false},
+    {url:'https://null-llms.example',ai_geo_score:65,has_llms_txt:null,blocked_ai_bots:[],partial:false},
+  ]);
+  assert.deepEqual(Array.from(output,r=>r._high_priority),[false,true,true,false,false,false,false]);
+  assert.match(output[1]._alert_line,/Score=0\/100/);
+  for (const idx of [3,4,5,6]) assert.match(output[idx]._alert_line,/Incomplete/i);
+});
+
+test('SEO/GEO prospect audit guards error, partial and null scores from coercing to zero', () => {
+  const output=format('seo_geo_prospect_',[
+    {url:'https://healthy.example',seo_score:92,ai_geo_score:85,has_llms_txt:true,partial:false},
+    {url:'https://low-seo.example',seo_score:75,ai_geo_score:85,has_llms_txt:true,partial:false},
+    {url:'https://real-zero.example',seo_score:0,ai_geo_score:0,has_llms_txt:false,partial:false},
+    {url:'https://errored.example',error:'HTTP 503',seo_score:0,ai_geo_score:0,has_llms_txt:false},
+    {url:'https://partial.example',seo_score:50,ai_geo_score:40,has_llms_txt:false,partial:true},
+    {url:'https://null-geo.example',seo_score:90,ai_geo_score:null,has_llms_txt:true,partial:false},
+    {url:'https://null-seo.example',seo_score:null,ai_geo_score:90,has_llms_txt:true,partial:false},
+    {url:'https://null-llms.example',seo_score:90,ai_geo_score:90,has_llms_txt:null,partial:false},
+  ]);
+  assert.deepEqual(Array.from(output,r=>r._high_priority),[false,true,true,false,false,false,false,false]);
+  assert.match(output[2]._alert_line,/SEO=0\/100 GEO=0\/100/);
+  for (const idx of [3,4,5,6,7]) assert.match(output[idx]._alert_line,/Incomplete/i);
 });

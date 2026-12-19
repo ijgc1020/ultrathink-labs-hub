@@ -16,6 +16,8 @@ jobs:
       - name: Install Parquet & HF CLI dependencies
         run: pip install --no-cache-dir pandas pyarrow huggingface_hub
       - name: Build 10 live Parquet sample & benchmark datasets
+        env:
+          HF_NAMESPACE: ${{ vars.HF_NAMESPACE || 'ijgc1020' }}
         run: python multi_marketplace/hf_daas_pipeline/build_daily_feeds.py --allow-partial
       - name: Archive daily Parquet manifest artifact
         if: always()
@@ -31,7 +33,7 @@ jobs:
           HF_NAMESPACE: ${{ vars.HF_NAMESPACE || 'ijgc1020' }}
         run: |
           python - << 'PY'
-          import json, os, sys
+          import concurrent.futures, json, os, sys, time
           from pathlib import Path
           from huggingface_hub import HfApi
 
@@ -52,22 +54,35 @@ jobs:
               sys.exit(0)
 
           api = HfApi(token=token)
-          uploaded, failed = 0, 0
-          for feed in passed:
+
+          def _upload(feed):
               repo_id = f"{ns}/{feed['dataset_slug']}"
-              try:
-                  api.create_repo(repo_id=repo_id, repo_type="dataset", exist_ok=True)
-                  api.upload_folder(
-                      folder_path=str(root / feed["dataset_slug"]),
-                      repo_id=repo_id,
-                      repo_type="dataset",
-                      commit_message=f"Daily Parquet sample refresh ({manifest['built_utc']})",
-                  )
-                  uploaded += 1
-                  print("UPLOADED:", repo_id)
-              except Exception as exc:
-                  failed += 1
-                  print(f"::warning::Failed uploading {repo_id}: {exc}")
+              last_exc = None
+              for attempt in range(2):
+                  try:
+                      api.create_repo(repo_id=repo_id, repo_type="dataset", exist_ok=True)
+                      api.upload_folder(
+                          folder_path=str(root / feed["dataset_slug"]),
+                          repo_id=repo_id,
+                          repo_type="dataset",
+                          commit_message=f"Daily Parquet sample refresh ({manifest['built_utc']})",
+                      )
+                      return repo_id, True, None
+                  except Exception as exc:
+                      last_exc = exc
+                      if attempt == 0:
+                          time.sleep(3)
+              return repo_id, False, last_exc
+
+          uploaded, failed = 0, 0
+          with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, max(1, len(passed)))) as pool:
+              for repo_id, ok, exc in pool.map(_upload, passed):
+                  if ok:
+                      uploaded += 1
+                      print("UPLOADED:", repo_id)
+                  else:
+                      failed += 1
+                      print(f"::warning::Failed uploading {repo_id}: {exc}")
 
           print(f"Summary: uploaded={uploaded}, failed={failed}")
           if uploaded == 0 and passed:

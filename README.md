@@ -1,5 +1,7 @@
 # Ultrathink Labs
 
+[![Checked by What Agents Buy (Grade A)](https://whatagentsbuy.com/badge/api.eurocompliancestudio.com.svg)](https://whatagentsbuy.com/s/api.eurocompliancestudio.com?utm_source=badge) [![Glama MCP server](https://glama.ai/mcp/servers/ijgc1020/ultrathink-decision-desk/badges/score.svg)](https://glama.ai/mcp/servers/ijgc1020/ultrathink-decision-desk) [![Glama MCP connector](https://img.shields.io/badge/Glama-MCP_Connector-5B4FE9)](https://glama.ai/mcp/connectors/io.github.ijgc1020/ultrathink-api-gateway) [![TensorBlock MCP Index](https://img.shields.io/badge/TensorBlock-MCP_Index-111827)](https://www.tensorblock.co/mcp/servers/github-ijgc1020-ultrathink-api-gateway-bbe0a5d1) [![npm version](https://img.shields.io/npm/v/ultrathink-decision-desk.svg)](https://www.npmjs.com/package/ultrathink-decision-desk)
+
 [EuroCompliance Studio](https://eurocompliancestudio.com/) brings document checks, store diagnostics and public data together. Start with an example in the browser. For a repeatable check, use the matching gateway request or workflow.
 
 ## Choose a task
@@ -52,7 +54,7 @@ The storefront workflow treats sitemap listings as incomplete inventory records.
 
 ## Connect an MCP client
 
-Use this entry with clients that accept an HTTP server URL. Review the requested tool inputs before connecting sensitive data.
+Use this entry with clients that accept a Streamable HTTP server URL. Review the requested tool inputs before connecting sensitive data.
 
 ```json
 {
@@ -64,7 +66,26 @@ Use this entry with clients that accept an HTTP server URL. Review the requested
 }
 ```
 
-[Service discovery](https://eurocompliancestudio.com/.well-known/mcp.json) · [Agent card](https://eurocompliancestudio.com/.well-known/agent-card.json) · [GitHub Action](https://github.com/ijgc1020/ultrathink-api-gateway)
+For local CLI lookups or desktop clients that require stdio MCP transport, use the standalone [ultrathink-decision-desk](https://www.npmjs.com/package/ultrathink-decision-desk) package via `npx`:
+
+```sh
+npx -y ultrathink-decision-desk equity NVDA --free --json
+npx -y ultrathink-decision-desk quote insider-trades NVDA --json
+npx -y ultrathink-decision-desk compliance Mistral FR --free
+```
+
+```json
+{
+  "mcpServers": {
+    "ultrathink-decision-desk": {
+      "command": "npx",
+      "args": ["-y", "ultrathink-decision-desk", "mcp", "--free"]
+    }
+  }
+}
+```
+
+[MCP Server Card (SEP-1649)](https://api.eurocompliancestudio.com/.well-known/mcp/server-card.json) · [Service discovery](https://eurocompliancestudio.com/.well-known/mcp.json) · [Agent card](https://eurocompliancestudio.com/.well-known/agent-card.json) · [Glama MCP connector](https://glama.ai/mcp/connectors/io.github.ijgc1020/ultrathink-api-gateway) · [Glama MCP server](https://glama.ai/mcp/servers/ijgc1020/ultrathink-decision-desk) · [TensorBlock MCP Index](https://www.tensorblock.co/mcp/servers/github-ijgc1020-ultrathink-api-gateway-bbe0a5d1) · [GitHub Action](https://github.com/ijgc1020/ultrathink-api-gateway)
 
 ## More ways to work
 
@@ -75,6 +96,6 @@ Use this entry with clients that accept an HTTP server URL. Review the requested
 
 ## Verify the examples
 
-Run `node --test test/integrations.test.cjs` with Node.js 20 or later. The offline suite checks the Postman examples against the snapshot, checks workflow connections and exercises the storefront, website and comparison logic with fixtures.
+Run `node --test test/integrations.test.cjs` with Node.js 20 or later, plus `python -m unittest discover -s tests -v` and `python -m unittest discover -s test -p "test_benchmark.py" -v` with Python 3.12+. The offline suites check the Postman examples against the snapshot, verify workflow connections and template guardrails with fixtures, exercise the mirrored Apify actors offline and validate the UCP/GEO benchmark logic.
 
 To compare the snapshot with the [live schema](https://api.eurocompliancestudio.com/openapi.json), run `node scripts/check-openapi.mjs`. It reads only the public schema. To refresh the local copy, run `node scripts/check-openapi.mjs --write`, review the changes and retest the examples.

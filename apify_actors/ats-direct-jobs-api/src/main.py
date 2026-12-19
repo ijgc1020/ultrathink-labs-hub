@@ -4,22 +4,61 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import json
 import os
 import re
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from datetime import datetime, timezone
 from typing import Any
 
 USER_AGENT = "AegisDirectATSJobs/1.0 (+https://apify.com)"
 
 
-def get_json(url: str, timeout: int = 12) -> Any:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read(10_000_000).decode("utf-8"))
+def _gunzip_bounded(raw: bytes, limit: int) -> bytes:
+    out = bytearray()
+    buf = raw
+    while buf:
+        dec = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        chunk = dec.decompress(buf, limit + 1 - len(out))
+        out.extend(chunk)
+        if len(out) > limit or dec.unconsumed_tail:
+            raise ValueError("ATS response exceeded safe byte limit.")
+        if not dec.eof:
+            raise ValueError("ATS gzip response was truncated.")
+        buf = dec.unused_data
+    return bytes(out)
+
+
+def get_json(url: str, timeout: int = 12, limit: int = 10_000_000) -> Any:
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Encoding": "gzip, identity"},
+    )
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                raw = r.read(limit + 1)
+                if len(raw) > limit:
+                    raise ValueError("ATS response exceeded safe byte limit.")
+                if r.headers.get("Content-Encoding", "").lower() == "gzip":
+                    raw = _gunzip_bounded(raw, limit)
+                return json.loads(raw.decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if attempt == 0 and exc.code in (429, 500, 502, 503, 504):
+                time.sleep(0.4)
+                continue
+            raise
+        except urllib.error.URLError:
+            if attempt == 0:
+                time.sleep(0.4)
+                continue
+            raise
 
 
 def _remote(location: str, workplace: str = "") -> bool:
@@ -143,10 +182,25 @@ def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     max_per = max(1, min(1000, int(cfg.get("maxJobsPerCompany", 50))))
     now_iso = datetime.now(timezone.utc).isoformat()
 
+    specs = [str(spec) for spec in dict.fromkeys(companies)]
+    for spec in specs:
+        provider, sep, slug = spec.strip().partition(":")
+        provider = provider.strip().lower()
+        slug = slug.strip() if sep else spec.strip()
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", slug) or slug in (".", ".."):
+            raise ValueError("Enter a board slug, without a URL or path.")
+        if sep and provider not in FETCHERS:
+            raise ValueError("Use greenhouse, ashby or lever before the colon.")
+
+    if len(specs) <= 1:
+        batches = [fetch_company_jobs(spec, now_iso) for spec in specs]
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(specs))) as pool:
+            batches = list(pool.map(lambda s: fetch_company_jobs(s, now_iso), specs))
+
     out: list[dict[str, Any]] = []
     seen = set()
-    for spec in dict.fromkeys(companies):
-        jobs = fetch_company_jobs(str(spec), now_iso)
+    for jobs in batches:
         kept = 0
         for j in jobs:
             if remote_only and not j["is_remote"]:

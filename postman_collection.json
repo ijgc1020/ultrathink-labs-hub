@@ -22,7 +22,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -45,7 +46,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -74,7 +76,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -107,7 +110,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -130,7 +134,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -159,7 +164,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -196,7 +202,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -245,7 +252,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -282,7 +290,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -319,7 +328,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -352,7 +362,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -393,7 +404,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -430,7 +442,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -459,7 +472,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -488,7 +502,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -521,7 +536,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -554,7 +570,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           },
           {
             "key": "Content-Type",
@@ -585,7 +602,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           },
           {
             "key": "Content-Type",
@@ -616,7 +634,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           },
           {
             "key": "Content-Type",
@@ -647,7 +666,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -680,7 +700,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -709,7 +730,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -750,7 +772,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -783,7 +806,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -812,7 +836,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -845,7 +870,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -878,7 +904,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -911,7 +938,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -944,7 +972,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
@@ -993,7 +1022,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
@@ -1022,7 +1052,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           }
         ],
         "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
@@ -1051,7 +1082,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           },
           {
             "key": "Content-Type",
@@ -1123,7 +1155,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           },
           {
             "key": "Content-Type",
@@ -1165,7 +1198,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           },
           {
             "key": "Content-Type",
@@ -1201,7 +1235,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           },
           {
             "key": "Content-Type",
@@ -1237,7 +1272,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           },
           {
             "key": "Content-Type",
@@ -1273,7 +1309,8 @@
         "header": [
           {
             "key": "X-API-Key",
-            "value": "{{ULTRATHINK_API_KEY}}"
+            "value": "{{ULTRATHINK_API_KEY}}",
+            "disabled": true
           },
           {
             "key": "Content-Type",

@@ -9,6 +9,7 @@ import re
 import sys
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -20,7 +21,12 @@ def _get(url: str, body: dict[str, Any] | None = None, as_text: bool = False) ->
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, method="POST" if body is not None else "GET", headers=headers)
     with urllib.request.urlopen(req, timeout=22) as resp:
-        txt = resp.read().decode("utf-8", errors="ignore")
+        if getattr(resp, "status", 200) != 200 or getattr(resp, "headers", {}).get("Content-Range"):
+            raise ValueError("Incomplete source response.")
+        raw = resp.read(8_000_001)
+        if len(raw) > 8_000_000:
+            raise ValueError("Source response exceeds 8 MB.")
+        txt = raw.decode("utf-8-sig")
         return txt if as_text else json.loads(txt)
 
 
@@ -28,13 +34,101 @@ def _clean_odsql(val: str) -> str:
     return re.sub(r'["\\\r\n;]', " ", str(val or "")).strip()[:120]
 
 
+def _object(value):
+    if (not isinstance(value, dict) or value.get("partial") or value.get("truncated")
+            or value.get("incomplete") or value.get("complete") is False or value.get("ok") is False or value.get("error") or value.get("errors")
+            or value.get("success") is False or value.get("showWarning")):
+        raise ValueError("Incomplete source data.")
+    return value
+
+
+def _page(payload, field, total):
+    rows = _object(payload).get(field)
+    if not isinstance(rows, list):
+        raise ValueError("Missing source records.")
+    if total is not None and (type(total) is not int or total < len(rows) or (total and not rows)):
+        raise ValueError("Inconsistent source counts.")
+    return [_object(row) for row in rows]
+
+
+def _trial_page(payload):
+    pagination = _object(_object(payload).get("pagination", {}))
+    rows = _page(payload, "data", pagination.get("totalRecords"))
+    for row in rows:
+        for field in (row.get("ctNumber"), row.get("ctTitle") or row.get("shortTitle")):
+            if not isinstance(field, str) or not field.strip():
+                raise ValueError("Missing CTIS trial number or title.")
+    return rows
+
+
 def _gtins(row: dict[str, Any]) -> list[str]:
     """RappelConso identifiers precede a dollar sign, followed by batch and date fields."""
-    entries = row.get("identification_produits") or row.get("gtin") or []
+    entries = row.get("identification_produits") or []
     if not isinstance(entries, list):
         entries = [entries]
-    codes = (str(entry).partition("$")[0].strip() for entry in entries)
+    primary = row.get("gtin") or []
+    entries = entries + (primary if isinstance(primary, list) else [primary])
+    codes = (re.sub(r"[ -]", "", str(entry).partition("$")[0].strip()) for entry in entries)
     return list(dict.fromkeys(code for code in codes if re.fullmatch(r"[0-9]{8}|[0-9]{12,14}", code)))
+
+
+def _cpsc_records(data, now_dt, now):
+    if not isinstance(data, list):
+        raise ValueError("Unexpected CPSC response.")
+    rows = {}
+    for entry in data:
+        row = _object(entry)
+        title = row.get("Title")
+        number = row.get("RecallNumber") or row.get("RecallID")
+        if type(number) not in (str, int):
+            raise ValueError("Invalid CPSC reference.")
+        reference = str(number).strip()
+        if (not reference or reference == "0" or not isinstance(title, str) or not title.strip()
+                or re.match(r"\s*error retrieving recalls?\b", title, re.I)):
+            raise ValueError("CPSC returned a provider error or incomplete notice.")
+        date = row.get("RecallDate")
+        when = datetime.fromisoformat(date.replace("Z", "+00:00")).date()
+        if not 0 <= (now_dt.date() - when).days <= 180:
+            continue
+        products = row.get("Products") or []
+        upcs = row.get("ProductUPCs") or []
+        if not isinstance(products, list) or not isinstance(upcs, list):
+            raise ValueError("Invalid product list.")
+        codes = _gtins({"gtin": [_object(product).get("UPC") or "" for product in upcs + products]})
+        rows.setdefault(reference, {
+            "source": "US_CPSC", "reference": reference, "title": title,
+            "sponsor_or_brand": ((row.get("Manufacturers") or [{}])[0]).get("Name") or "",
+            "category_or_condition": (products or [{}])[0].get("Type") or "",
+            "gtin_or_status": ((row.get("Hazards") or [{}])[0]).get("Name") or "",
+            "gtins": codes, "published_date": date, "official_url": row.get("URL") or "", "scraped_utc": now,
+        })
+    return sorted(rows.values(), key=lambda item: item["published_date"], reverse=True)
+
+
+def _rasff_records(rss, kw, now):
+    root = ET.fromstring(rss)
+    channel = root.find("channel")
+    if root.tag != "rss" or channel is None or channel.find("error") is not None:
+        raise ValueError("Unexpected RASFF response.")
+    out = []
+    seen_links = set()
+    for item in channel.findall("item")[:40]:
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        if not title or not link:
+            raise ValueError("Incomplete RASFF item.")
+        if link in seen_links:
+            continue
+        seen_links.add(link)
+        if kw and kw.casefold() not in title.casefold():
+            continue
+        out.append({
+            "source": "EU_RASFF", "reference": link.rstrip("/").split("/")[-1],
+            "title": title, "sponsor_or_brand": "EU Member State Notification",
+            "category_or_condition": "Food/Feed/FCM", "gtin_or_status": "EU RASFF Alert",
+            "published_date": item.findtext("pubDate") or "", "official_url": link, "scraped_utc": now,
+        })
+    return out
 
 
 def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
@@ -52,6 +146,7 @@ def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     if mode in ("EU_CTIS_TRIALS", "EU_CTIS"):
         out: list[dict[str, Any]] = []
         seen_ct: set[str] = set()
+        incomplete = False
         page_size = min(30, limit)
         page = 1
         while len(out) < limit and page <= 3:
@@ -60,12 +155,13 @@ def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
                     "https://euclinicaltrials.eu/ctis-public-api/search",
                     {"pagination": {"page": page, "size": page_size}, "searchCriteria": {"containAll": kw or "oncology"}},
                 )
+                batch = _trial_page(d)
             except (OSError, ValueError, TypeError, AttributeError) as exc:
                 if not out:
                     raise RuntimeError("EU CTIS API unavailable. Clinical trials could not be retrieved.") from exc
+                incomplete = True
                 print("Partial coverage. EU CTIS pagination interrupted.", file=sys.stderr)
                 break
-            batch = d.get("data") or []
             if not batch:
                 break
             for t in batch:
@@ -80,8 +176,8 @@ def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
                     "title": t.get("ctTitle") or t.get("shortTitle") or "",
                     "sponsor_or_brand": t.get("sponsor") or "",
                     "category_or_condition": t.get("conditions") or "",
-                    "gtin_or_status": str(t.get("ctStatus") or ""),
-                    "published_date": t.get("startDateEU") or t.get("decisionDate") or "",
+                    "gtin_or_status": str(t["ctStatus"]) if t.get("ctStatus") is not None else "",
+                    "published_date": t.get("startDateEU") or t.get("decisionDateOverall") or t.get("decisionDate") or "",
                     "official_url": f"https://euclinicaltrials.eu/search-for-clinical-trials/?lang=en&EUCT={urllib.parse.quote(ct_num)}",
                     "scraped_utc": now,
                 })
@@ -90,11 +186,13 @@ def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
             if len(batch) < page_size:
                 break
             page += 1
-        return [{**row, "timestamp_utc": row["scraped_utc"], "record_id": str(row["reference"]),
+        return [{**row, "partial": incomplete, "skipped_sources": ["CTIS page"] if incomplete else [],
+                 "timestamp_utc": row["scraped_utc"], "record_id": str(row["reference"]),
                  "entity_or_brand": str(row["sponsor_or_brand"]), "published_or_start": str(row["published_date"]),
                  "details": str(row["category_or_condition"])} for row in out[:limit]]
 
     out = []
+    missing = []
     # 1. France RappelConso (GTIN/EAN)
     try:
         parts = [f"limit={60 if gtin else min(25, limit)}", "order_by=date_publication%20desc"]
@@ -103,14 +201,17 @@ def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
         elif kw:
             parts.append("where=" + urllib.parse.quote(f'search(libelle,"{_clean_odsql(kw)}")'))
         fr = _get("https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/rappelconso-v2-gtin-espaces/records?" + "&".join(parts))
-        if not isinstance(fr.get("results"), list):
-            raise ValueError("Unexpected RappelConso response.")
+        french = _page(fr, "results", _object(fr).get("total_count"))
         seen_references = set()
-        for r in fr["results"]:
+        for r in french:
             codes = _gtins(r)
+            if not codes and not (r.get("numero_fiche") and (r.get("libelle") or r.get("modeles_ou_references"))):
+                raise ValueError("Incomplete RappelConso notice.")
             if gtin and gtin not in codes:
                 continue
-            reference = str(r.get("numero_fiche") or "")
+            if "numero_fiche" in r and (not isinstance(r["numero_fiche"], str) or not r["numero_fiche"].strip()):
+                raise ValueError("Invalid RappelConso identifier.")
+            reference = str(r.get("numero_fiche") or "").strip()
             if reference and reference in seen_references:
                 continue
             seen_references.add(reference)
@@ -129,59 +230,32 @@ def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     except (OSError, ValueError, TypeError, AttributeError) as exc:
         if gtin:
             raise RuntimeError("RappelConso unavailable. The barcode could not be checked.") from exc
-        print("Partial coverage. RappelConso unavailable.", file=sys.stderr)
+        out.clear()
+        missing.append("RappelConso")
 
     # 2. US CPSC (rolling 180-day window)
     if not gtin:
         try:
             since = (now_dt - timedelta(days=180)).strftime("%Y-%m-%d")
+            until = now_dt.date().isoformat()
             qp = f"&RecallDescription={urllib.parse.quote(kw)}" if kw else ""
-            us = _get(f"https://www.saferproducts.gov/RestWebServices/Recall?format=json&RecallDateStart={since}{qp}")
-            for r in (us if isinstance(us, list) else [])[: min(15, limit)]:
-                out.append({
-                    "source": "US_CPSC",
-                    "reference": str(r.get("RecallNumber") or r.get("RecallID") or ""),
-                    "title": r.get("Title") or "",
-                    "sponsor_or_brand": ((r.get("Manufacturers") or [{}])[0]).get("Name") or "",
-                    "category_or_condition": ((r.get("Products") or [{}])[0]).get("Type") or "",
-                    "gtin_or_status": ((r.get("Hazards") or [{}])[0]).get("Name") or "",
-                    "published_date": r.get("RecallDate") or "",
-                    "official_url": r.get("URL") or "",
-                    "scraped_utc": now,
-                })
-        except Exception:
-            pass
-
-    # 3. EU RASFF RSS (Food / Feed / Contact Materials)
-    if not gtin:
+            us = _get(f"https://www.saferproducts.gov/RestWebServices/Recall?format=json&RecallDateStart={since}&RecallDateEnd={until}{qp}")
+            out.extend(_cpsc_records(us, now_dt, now)[:min(15, limit)])
+        except (OSError, ValueError, TypeError, AttributeError, KeyError, IndexError):
+            missing.append("CPSC")
         try:
             rss = _get("https://webgate.ec.europa.eu/rasff-window/backend/public/consumer/rss/all/", as_text=True)
-            kw_low = kw.lower()
-            for blk in re.findall(r"<item>([\s\S]*?)</item>", rss)[:40]:
-                t_m = re.search(r"<title>([\s\S]*?)</title>", blk)
-                l_m = re.search(r"<link>([\s\S]*?)</link>", blk)
-                d_m = re.search(r"<pubDate>([\s\S]*?)</pubDate>", blk)
-                title = re.sub(r"<!\[CDATA\[|\]\]>", "", t_m.group(1)).strip() if t_m else ""
-                if kw_low and kw_low not in title.lower():
-                    continue
-                link = l_m.group(1).strip() if l_m else ""
-                out.append({
-                    "source": "EU_RASFF",
-                    "reference": link.rstrip("/").split("/")[-1] if link else "",
-                    "title": title,
-                    "sponsor_or_brand": "EU Member State Notification",
-                    "category_or_condition": "Food/Feed/FCM",
-                    "gtin_or_status": "EU RASFF Alert",
-                    "published_date": d_m.group(1).strip() if d_m else "",
-                    "official_url": link,
-                    "scraped_utc": now,
-                })
-                if len(out) >= limit * 2:
-                    break
-        except Exception:
-            pass
+            out.extend(_rasff_records(rss, kw, now))
+        except (OSError, ValueError, TypeError, AttributeError, ET.ParseError):
+            missing.append("RASFF")
+    if missing:
+        message = "Incomplete recall coverage. Unavailable: " + ", ".join(missing) + "."
+        if not out:
+            raise RuntimeError(message)
+        print(message, file=sys.stderr)
 
-    return [{**row, "timestamp_utc": row["scraped_utc"], "record_id": str(row["reference"]),
+    return [{**row, "partial": bool(missing), "skipped_sources": missing,
+             "timestamp_utc": row["scraped_utc"], "record_id": str(row["reference"]),
              "entity_or_brand": str(row["sponsor_or_brand"]), "published_or_start": str(row["published_date"]),
              "details": str(row["category_or_condition"])} for row in out[:limit]]
 
@@ -197,6 +271,10 @@ def _budget(actor, count):
 
 async def _publish(actor, rows):
     """Use Apify's budget-aware dataset operation. A failed write must fail the run."""
+    # Legacy offline barcode lookups can return a code without a French notice number.
+    # Such a match is not a publishable RappelConso notice.
+    if any(row.get("source") == "FR_RAPPELCONSO" and not row.get("reference") for row in rows):
+        raise RuntimeError("A source notice lacks a reference. No records were published.")
     confirmed = 0
     while confirmed < len(rows):
         size = _budget(actor, min(25, len(rows) - confirmed))
@@ -204,6 +282,8 @@ async def _publish(actor, rows):
             return confirmed, True
         batch = rows[confirmed:confirmed + size]
         result = await actor.push_data(batch, charged_event_name=EVENT)
+        if type(result.charged_count) is not int or not 0 <= result.charged_count <= size:
+            raise RuntimeError("Invalid charge receipt. Check the dataset before retrying.")
         if result.charged_count != size:
             if not result.event_charge_limit_reached:
                 raise RuntimeError('Unexpected event count. Check pricing and dataset before retrying.')
@@ -229,6 +309,8 @@ async def run_apify() -> None:
             records = records[:FREE_CAP]
         count, limited = await _publish(Actor, records)
         suffix = " Run limit reached." if limited else (" Sample limit reached." if capped else "")
+        if any(row.get("partial") for row in records):
+            suffix += " Coverage incomplete. Check skipped_sources."
         await Actor.set_status_message(f"Saved {count} records.{suffix}")
 
 

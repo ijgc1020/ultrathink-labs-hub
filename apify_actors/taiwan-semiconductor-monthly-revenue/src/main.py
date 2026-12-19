@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import csv
+import io
 import json
-import logging
 import math
 import os
 import re
@@ -14,9 +15,6 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from typing import Any
-
-LOG = logging.getLogger(__name__)
-
 
 def amount(value):
     if value is None or isinstance(value, bool):
@@ -35,8 +33,8 @@ def setting(cfg, key, default, low, high, *, integer=False):
     return int(value) if integer else value
 
 
-def request_text(url, payload=None, timeout=15, agent="UltrathinkLabs/1.1", limit=4_000_000):
-    headers = {"User-Agent": agent, "Accept": "application/json, application/xml, text/html, */*",
+def request_text(url, payload=None, timeout=15, agent="UltrathinkLabs/1.2", limit=4_000_000):
+    headers = {"User-Agent": agent, "Accept": "application/json, text/csv",
                "Accept-Encoding": "identity"}
     data = None
     if payload is not None:
@@ -44,14 +42,69 @@ def request_text(url, payload=None, timeout=15, agent="UltrathinkLabs/1.1", limi
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(url, data=data, headers=headers)
     with urllib.request.urlopen(request, timeout=timeout) as response:
+        if getattr(response, "status", 200) != 200 or getattr(response, "headers", {}).get("Content-Range"):
+            raise RuntimeError("TWSE returned an incomplete response.")
         raw = response.read(limit + 1)
+        length = getattr(response, "headers", {}).get("Content-Length")
+        if length is not None and str(len(raw)) != str(length).strip():
+            raise RuntimeError("TWSE returned an unexpected response length.")
     if len(raw) > limit:
         raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")
     return raw.decode("utf-8-sig")
 
 
+REQUIRED_COLUMNS = {"公司代號", "公司名稱", "資料年月", "營業收入-當月營收"}
+
+
+def _unique_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise RuntimeError("TWSE returned duplicate JSON fields.")
+    return obj
+
+
+def parse_table(text):
+    """TWSE serves CSV and JSON at the same URL. Validate the whole table before filtering."""
+    text = text.lstrip("\ufeff \t\r\n")
+    if not text or "\x00" in text:
+        raise RuntimeError("TWSE returned an empty or invalid response.")
+    try:
+        if text.startswith(("[", "{")):
+            rows = json.loads(text, object_pairs_hook=_unique_object)
+        else:
+            reader = csv.reader(io.StringIO(text, newline=""), strict=True)
+            headers = [value.strip() for value in next(reader, [])]
+            if not REQUIRED_COLUMNS.issubset(headers) or not all(headers) or len(headers) != len(set(headers)):
+                raise RuntimeError("TWSE returned unexpected or duplicate CSV headers.")
+            rows = []
+            for fields in reader:
+                if not fields:
+                    continue
+                if len(fields) != len(headers):
+                    raise RuntimeError("TWSE returned a CSV row with an unexpected column count.")
+                rows.append(dict(zip(headers, fields)))
+    except (csv.Error, json.JSONDecodeError) as exc:
+        raise RuntimeError("TWSE returned a malformed company table.") from exc
+    if not isinstance(rows, list) or not rows:
+        raise RuntimeError("TWSE did not return a company table. Retry later.")
+    for row in rows:
+        if (not isinstance(row, dict) or not REQUIRED_COLUMNS.issubset(row)
+                or any(isinstance(value, (bool, dict, list)) for value in row.values())
+                or any(row.get(flag) for flag in ("error", "errors", "truncated", "incomplete", "partial"))):
+            raise RuntimeError("TWSE returned an incomplete company table.")
+        name = row["公司名稱"]
+        original = str(row["營業收入-當月營收"]).strip()
+        if not isinstance(name, str) or not name.strip():
+            raise RuntimeError("TWSE returned a company without a name.")
+        revenue = _to_num(original)
+        if (not re.fullmatch(r"[+-]?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?", original)
+                or revenue is None or abs(revenue) > 2**53 - 1):
+            raise RuntimeError("TWSE returned missing or invalid monthly revenue.")
+    return rows
+
+
 def get_json(url, timeout=15):
-    return json.loads(request_text(url, timeout=timeout))
+    return parse_table(request_text(url, timeout=timeout))
 
 
 TWSE_URL = "https://openapi.twse.com.tw/v1/opendata/t187ap05_L"
@@ -145,15 +198,13 @@ def collect_records(cfg):
         raise RuntimeError("TWSE did not return a company table. Retry later.")
     observed = datetime.now(timezone.utc).isoformat()
     rows = {}
-    usable = 0
     for item in data:
-        if not isinstance(item, dict) or "營業收入-當月營收" not in item:
-            continue
+        if not isinstance(item, dict) or not REQUIRED_COLUMNS.issubset(item):
+            raise RuntimeError("TWSE company record is missing required fields.")
         code = str(item.get("公司代號") or "").strip()
         period = _roc_to_iso(item.get("資料年月"))
         if not re.fullmatch(r"[0-9]{4,6}[A-Za-z]?", code) or not period:
-            continue
-        usable += 1
+            raise RuntimeError("TWSE table contained an invalid company code or month.")
         if symbols and code not in symbols:
             continue
         row = revenue_row(item, code, period, observed)
@@ -163,10 +214,6 @@ def collect_records(cfg):
         if key in rows and rows[key] != row:
             raise RuntimeError("TWSE supplied conflicting figures for a single company month.")
         rows[key] = row
-    if not usable:
-        raise RuntimeError("TWSE table had no recognizable company months.")
-    if usable < len(data):
-        LOG.warning("Skipped %d incomplete TWSE records.", len(data) - usable)
     field = "monthly_revenue_twd_thousands"
     return sorted(rows.values(), key=lambda r: (r[field] is None, -(r[field] or 0), r["company_code"]))[:limit]
 
@@ -189,6 +236,8 @@ async def _publish(actor, rows):
             return confirmed, True
         batch = rows[confirmed:confirmed + size]
         result = await actor.push_data(batch, charged_event_name=EVENT)
+        if type(result.charged_count) is not int or not 0 <= result.charged_count <= size:
+            raise RuntimeError('Invalid event count. Check the dataset and charges before retrying.')
         if result.charged_count != size:
             if not result.event_charge_limit_reached:
                 raise RuntimeError('Unexpected event count. Check pricing and dataset before retrying.')

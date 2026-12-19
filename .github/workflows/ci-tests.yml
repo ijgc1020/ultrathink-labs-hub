@@ -1,0 +1,27 @@
+name: Hub CI Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Run Node integration and template tests
+        run: node --test test/integrations.test.cjs
+      - name: Run Python actor and daily mirror tests
+        run: python -m unittest discover -s tests -v
+      - name: Run Python UCP and GEO benchmark tests
+        run: python -m unittest discover -s test -p 'test_benchmark.py' -v

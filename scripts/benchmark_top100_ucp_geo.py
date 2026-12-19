@@ -4,9 +4,12 @@ import concurrent.futures
 import http.client
 import json
 import re
+import ssl
+import threading
 import time
 import urllib.error
 import urllib.request
+import urllib.response
 from urllib.parse import urlsplit
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -130,6 +133,143 @@ SIGNALS = {"ucp": "has_ucp", "llms_txt": "has_llms_txt",
            "robots": "blocked_ai_bots", "a2a": "has_a2a"}
 
 
+_TLS_CTX = ssl.create_default_context()
+_THREAD_CONNS = threading.local()
+
+
+def _conn_pool():
+    pool = getattr(_THREAD_CONNS, "conns", None)
+    if pool is None:
+        pool = {}
+        _THREAD_CONNS.conns = pool
+    return pool
+
+
+def _close_thread_connections():
+    pool = getattr(_THREAD_CONNS, "conns", None)
+    if not pool:
+        return
+    for conn in list(pool.values()):
+        try:
+            conn.close()
+        except Exception:
+            pass
+    pool.clear()
+
+
+class _PooledResponseStream:
+    """Wrap an HTTPResponse so closing returns or drops the keep-alive socket cleanly."""
+
+    def __init__(self, conn, resp, pool, key):
+        self._conn = conn
+        self._resp = resp
+        self._pool = pool
+        self._key = key
+        self._closed = False
+
+    def read(self, amt=None):
+        return self._resp.read(amt)
+
+    def readline(self, limit=-1):
+        return self._resp.readline(limit)
+
+    def close(self):
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            if self._resp.will_close:
+                self._conn.close()
+                if self._pool.get(self._key) is self._conn:
+                    self._pool.pop(self._key, None)
+                return
+            if self._resp.length is None:
+                if not self._resp.isclosed():
+                    self._conn.close()
+                    if self._pool.get(self._key) is self._conn:
+                        self._pool.pop(self._key, None)
+                    return
+            elif not self._resp.isclosed():
+                rem = self._resp.length
+                if 0 <= rem <= 65_536:
+                    self._resp.read(rem)
+                else:
+                    self._conn.close()
+                    if self._pool.get(self._key) is self._conn:
+                        self._pool.pop(self._key, None)
+                    return
+            self._resp.close()
+        except Exception:
+            try:
+                self._conn.close()
+            except Exception:
+                pass
+            if self._pool.get(self._key) is self._conn:
+                self._pool.pop(self._key, None)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.close()
+
+
+class _KeepAliveHTTPSHandler(urllib.request.HTTPSHandler):
+    """Per-thread HTTPSConnection keep-alive pool for multi-probe brand audits."""
+
+    def https_open(self, req):
+        parts = urlsplit(req.full_url)
+        host = parts.hostname
+        port = parts.port or 443
+        key = (host, port)
+        target = parts.path or "/"
+        if parts.query:
+            target += "?" + parts.query
+        headers = {k: v for k, v in req.header_items() if k.lower() not in ("host", "accept-encoding")}
+        headers.setdefault("Connection", "keep-alive")
+        headers["Accept-Encoding"] = "identity"
+        headers["Host"] = parts.netloc
+        pool = _conn_pool()
+        last_exc = None
+        for attempt in range(2):
+            conn = pool.get(key)
+            reused = conn is not None
+            if conn is None:
+                conn = http.client.HTTPSConnection(host, port, timeout=req.timeout, context=_TLS_CTX)
+                pool[key] = conn
+            else:
+                conn.timeout = req.timeout
+                if conn.sock is not None:
+                    conn.sock.settimeout(req.timeout)
+            try:
+                conn.request(req.get_method(), target, body=req.data, headers=headers)
+                raw_resp = conn.getresponse()
+                stream = _PooledResponseStream(conn, raw_resp, pool, key)
+                wrapped = urllib.response.addinfourl(stream, raw_resp.msg, req.full_url, code=raw_resp.status)
+                wrapped.msg = raw_resp.reason
+                return wrapped
+            except (http.client.RemoteDisconnected, http.client.BadStatusLine, BrokenPipeError, ConnectionResetError) as exc:
+                last_exc = exc
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                if pool.get(key) is conn:
+                    pool.pop(key, None)
+                if reused and attempt == 0:
+                    continue
+                raise urllib.error.URLError(exc) from exc
+            except (OSError, http.client.HTTPException) as exc:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                if pool.get(key) is conn:
+                    pool.pop(key, None)
+                raise urllib.error.URLError(exc) from exc
+        raise urllib.error.URLError(last_exc)
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Inspect redirect locations before following or reading an unbounded body."""
 
@@ -156,7 +296,7 @@ def fetch_text(url, accept="*/*", timeout=6.5, retries=1):
         "User-Agent": "UltrathinkLabsBenchmark/3.2 (+https://eurocompliancestudio.com/ucp-leaderboard)",
         "Accept": accept,
     })
-    opener = urllib.request.build_opener(_NoRedirect())
+    opener = urllib.request.build_opener(_NoRedirect(), _KeepAliveHTTPSHandler())
     unknown = (0, "", "")
     attempt = 0
     while True:
@@ -184,7 +324,10 @@ def fetch_text(url, accept="*/*", timeout=6.5, retries=1):
                     target = error.headers.get("Location")
                     if req.full_url != url or not _www_alias(url, target):
                         return unknown
-                    req = urllib.request.Request(target, headers=dict(req.header_items()))
+                    req = urllib.request.Request(
+                        target,
+                        headers={k: v for k, v in req.header_items() if k.lower() != "host"},
+                    )
                     continue
                 if error.code not in (500, 502, 503, 504):
                     return error.code, "", ""
@@ -346,12 +489,15 @@ def _probe(url, parse, absent, *, json_doc=False):
 def audit_brand(item):
     domain, brand, sector, region = item
     origin = f"https://{domain}"
-    version = _probe(f"{origin}/.well-known/ucp", _ucp_version, "", json_doc=True)
-    llms = _probe(f"{origin}/llms.txt", _llms, False)
-    blocked = _probe(f"{origin}/robots.txt", parse_blocked_bots, [])
-    a2a = _probe(f"{origin}/.well-known/agent-card.json", _agent_card, False, json_doc=True)
-    if a2a is False:  # Only a confirmed missing modern card warrants the legacy probe.
-        a2a = _probe(f"{origin}/.well-known/agent.json", _agent_card, False, json_doc=True)
+    try:
+        version = _probe(f"{origin}/.well-known/ucp", _ucp_version, "", json_doc=True)
+        llms = _probe(f"{origin}/llms.txt", _llms, False)
+        blocked = _probe(f"{origin}/robots.txt", parse_blocked_bots, [])
+        a2a = _probe(f"{origin}/.well-known/agent-card.json", _agent_card, False, json_doc=True)
+        if a2a is False:  # Only a confirmed missing modern card warrants the legacy probe.
+            a2a = _probe(f"{origin}/.well-known/agent.json", _agent_card, False, json_doc=True)
+    finally:
+        _close_thread_connections()
 
     values = {"ucp": version, "llms.txt": llms, "robots.txt": blocked, "a2a": a2a}
     unavailable = [label for label, value in values.items() if value is None]

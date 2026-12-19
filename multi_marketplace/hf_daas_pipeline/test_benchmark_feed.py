@@ -1,11 +1,13 @@
 """Offline tests for the daily export of stored brand observations."""
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pyarrow.parquet as pq
@@ -122,6 +124,21 @@ class BenchmarkFeed(unittest.TestCase):
         self.assertEqual(receipt[0]["status"], "ERROR")
         self.assertEqual(receipt[0]["dataset_slug"], feeds.BENCHMARK_SLUG)
         self.assertEqual(receipt[0]["rows"], 0)
+
+    def test_run_one_feed_catches_post_fetch_errors_and_uses_hf_namespace(self):
+        feed = feeds.FEEDS[0]
+        with patch.dict(os.environ, {"HF_NAMESPACE": "partner-org"}):
+            card = feeds.render_dataset_card(feed, 1, [("id", "string")], "2026-12-19T00:00:00Z")
+        self.assertIn(f'load_dataset("partner-org/{feed["dataset_slug"]}"', card)
+
+        out = self.output.parent
+        with patch.object(feeds, "OUT_DIR", out), \
+             patch.object(feeds, "load_actor_module", return_value=SimpleNamespace(collect_records=lambda cfg: [{"id": float("nan")}])), \
+             redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            receipt = feeds._run_one_feed(feed, "2026-12-19T00:00:00Z")
+        self.assertEqual(receipt["status"], "ERROR")
+        self.assertEqual(receipt["rows"], 0)
+        self.assertIn("nan", receipt["error"].lower())
 
 
 if __name__ == "__main__":

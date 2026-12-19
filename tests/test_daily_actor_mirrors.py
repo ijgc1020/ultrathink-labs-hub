@@ -3,9 +3,14 @@ import ast
 import asyncio
 from datetime import datetime, timedelta, timezone
 import importlib.util
+import io
+import os
 from pathlib import Path
-from types import SimpleNamespace
+import sys
+import tempfile
+from types import ModuleType, SimpleNamespace
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import AsyncMock, Mock, patch
 
 
@@ -113,3 +118,76 @@ class DailyFeedRegression(unittest.TestCase):
                 with self.assertRaises(OSError):
                     asyncio.run(actor._publish(sdk, rows))
                 sdk.charge.assert_not_called()
+
+    def test_build_daily_feeds_protects_post_fetch_writes_and_respects_hf_namespace(self):
+        fake_pd = ModuleType('pandas')
+        fake_pq = ModuleType('pyarrow.parquet')
+        fake_pa = ModuleType('pyarrow')
+        fake_pa.parquet = fake_pq
+
+        class FakeFrame:
+            def __init__(self, rows):
+                self.rows = rows
+
+            def to_parquet(self, path, **kwargs):
+                Path(path).write_bytes(b'PAR1')
+
+        fake_pd.DataFrame = FakeFrame
+        fake_pq.read_table = lambda path: SimpleNamespace(num_rows=1, schema=[SimpleNamespace(name='id', type='string')])
+
+        injected = {}
+        for mod_name, mod_obj in (('pandas', fake_pd), ('pyarrow', fake_pa), ('pyarrow.parquet', fake_pq)):
+            if mod_name not in sys.modules:
+                injected[mod_name] = mod_obj
+
+        with patch.dict(sys.modules, injected):
+            spec = importlib.util.spec_from_file_location('build_daily_feeds_under_test', SOURCE)
+            feeds = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(feeds)
+
+            feed = FEEDS[0]
+            with patch.dict(os.environ, {}, clear=False):
+                os.environ.pop('HF_NAMESPACE', None)
+                self.assertIn(f'load_dataset("ijgc1020/{feed["dataset_slug"]}"',
+                              feeds.render_dataset_card(feed, 1, [('id', 'string')], '2026-12-19T00:00:00Z'))
+            with patch.dict(os.environ, {'HF_NAMESPACE': '  custom-org  '}):
+                self.assertIn(f'load_dataset("custom-org/{feed["dataset_slug"]}"',
+                              feeds.render_dataset_card(feed, 1, [('id', 'string')], '2026-12-19T00:00:00Z'))
+            with patch.dict(os.environ, {'HF_NAMESPACE': '   '}):
+                self.assertIn(f'load_dataset("ijgc1020/{feed["dataset_slug"]}"',
+                              feeds.render_dataset_card(feed, 1, [('id', 'string')], '2026-12-19T00:00:00Z'))
+
+            with tempfile.TemporaryDirectory() as tmp:
+                out_dir = Path(tmp)
+                # 1. Parquet write failure returns structured ERROR receipt instead of raising.
+                bad_frame = Mock()
+                bad_frame.to_parquet.side_effect = OSError('disk full')
+                with patch.object(feeds, 'OUT_DIR', out_dir), \
+                     patch.object(feeds, 'load_actor_module', return_value=SimpleNamespace(collect_records=lambda cfg: [{'id': '1'}])), \
+                     patch.object(feeds, 'normalize_for_parquet', return_value=bad_frame), \
+                     redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
+                    res = feeds._run_one_feed(feed, '2026-12-19T00:00:00Z')
+                self.assertEqual(res['status'], 'ERROR')
+                self.assertEqual(res['rows'], 0)
+                self.assertIn('disk full', res['error'])
+
+                # 2. NaN value rejected by allow_nan=False returns structured ERROR receipt.
+                with patch.object(feeds, 'OUT_DIR', out_dir), \
+                     patch.object(feeds, 'load_actor_module', return_value=SimpleNamespace(collect_records=lambda cfg: [{'id': float('nan')}])), \
+                     patch.object(feeds, 'normalize_for_parquet', return_value=FakeFrame([{'id': float('nan')}])), \
+                     redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
+                    res_nan = feeds._run_one_feed(feed, '2026-12-19T00:00:00Z')
+                self.assertEqual(res_nan['status'], 'ERROR')
+                self.assertEqual(res_nan['rows'], 0)
+                self.assertIn('nan', res_nan['error'].lower())
+
+                # 3. Parquet row-count mismatch returns structured ERROR receipt.
+                with patch.object(feeds, 'OUT_DIR', out_dir), \
+                     patch.object(feeds, 'load_actor_module', return_value=SimpleNamespace(collect_records=lambda cfg: [{'id': '1'}, {'id': '2'}])), \
+                     patch.object(feeds, 'normalize_for_parquet', return_value=FakeFrame([{'id': '1'}, {'id': '2'}])), \
+                     patch.object(feeds.pq, 'read_table', return_value=SimpleNamespace(num_rows=1, schema=[SimpleNamespace(name='id', type='string')])), \
+                     redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
+                    res_mismatch = feeds._run_one_feed(feed, '2026-12-19T00:00:00Z')
+                self.assertEqual(res_mismatch['status'], 'ERROR')
+                self.assertEqual(res_mismatch['rows'], 0)
+                self.assertIn('Parquet row mismatch', res_mismatch['error'])

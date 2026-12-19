@@ -26,6 +26,8 @@ def _request(url, timeout=15, body=None):
     status = 0
     try:
         with urllib.request.urlopen(req, timeout=timeout) as response:
+            if getattr(response, "status", 200) != 200 or getattr(response, "headers", {}).get("Content-Range"):
+                raise SourceError("Source returned an incomplete response.")
             data = response.read(MAX_BYTES + 1)
     except urllib.error.HTTPError as exc:
         status = exc.code
@@ -42,15 +44,26 @@ def _request(url, timeout=15, body=None):
         payload = json.loads(data)
     except (ValueError, RecursionError):
         raise SourceError("Source returned an unreadable response.") from None
-    if not isinstance(payload, dict) or payload.get("error") or payload.get("errors"):
+    if not _complete(payload):
         raise SourceError("Source did not return a usable result.")
     return payload
 
 
+def _complete(value):
+    return (isinstance(value, dict) and not value.get("error") and not value.get("errors")
+            and not value.get("partial") and not value.get("truncated") and not value.get("incomplete")
+            and value.get("success") is not False and value.get("ok") is not False
+            and value.get("complete") is not False)
+
+
 def _items(response, field):
     rows = response.get(field) if isinstance(response, dict) else None
-    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+    if not _complete(response) or not isinstance(rows, list) or any(not _complete(row) for row in rows):
         raise SourceError(f"Missing or invalid {field} list in the response.")
+    for key in ("total_results", "total_count"):
+        total = response.get(key)
+        if total is not None and (type(total) is not int or total < len(rows) or (total and not rows)):
+            raise SourceError("Registry returned inconsistent result counts.")
     return rows
 
 
@@ -106,6 +119,10 @@ def _lookup(code, params):
 def _row(code, identifier, legal_name, country, stamp, **extra):
     if not identifier:
         raise SourceError("A source record lacks an identifier.")
+    if code != "EU_VIES_VAT" and (not isinstance(legal_name, str) or not legal_name.strip()):
+        raise SourceError("A source record lacks a legal name.")
+    if not isinstance(identifier, (str, int)) or isinstance(identifier, bool):
+        raise SourceError("Invalid source identifier.")
     record = {"registry":"FR_BODACC_CORPORATE" if code=="FR_BODACC" else code,
               "entity_id":str(identifier), "legal_name":legal_name or "", "country":country or "",
               "status":"","city":"","activity_or_role":"","extra_details":"",
@@ -133,16 +150,22 @@ def _vat(cfg, query, stamp):
         raise ValueError("Supply a supported VIES country code.")
     if number.startswith(country) or (country=="EL" and number.startswith("GR")):
         number = number[2:]
-    elif number[:2] in COUNTRIES and country!="FR":
+    elif number[:2] in COUNTRIES and not (country == "FR" and re.fullmatch("[A-Z]{2}[0-9]{9}", number)):
         raise ValueError("The VAT prefix disagrees with the selected country.")
-    if not re.fullmatch("[A-Z0-9]{2,14}", number) or not re.search("[0-9]",number):
+    if not re.fullmatch("[A-Z0-9]{2,14}", number) or not re.search("[1-9]",number):
         raise ValueError("Enter the VAT number for the selected country.")
     response = _req(SOURCES[code],{"countryCode":country,"vatNumber":number})
-    valid = response.get("valid")
+    if not _complete(response):
+        raise SourceError("VIES returned an incomplete response.")
+    valid = response.get("valid", response.get("isValid"))
+    if "isValid" in response and response["isValid"] is not valid:
+        raise SourceError("VIES returned contradictory validity fields.")
     error = response.get("userError")
     if (type(valid) is not bool or response.get("faultString") or response.get("errorWrappers")
             or error not in (None,"","VALID","INVALID")):
         raise SourceError("VIES could not confirm the VAT result. Retry later.")
+    if valid and country == "DE" and not re.fullmatch("[0-9]{9}", number):
+        raise SourceError("VIES did not confirm a nine-digit German VAT number.")
     if (error=="VALID" and not valid) or (error=="INVALID" and valid):
         raise SourceError("VIES returned contradictory results.")
     if response.get("countryCode",country)!=country or _compact(response.get("vatNumber",number))!=number:
@@ -245,6 +268,8 @@ def _fr_filings(q, limit, stamp):
                 if not isinstance(person,dict) or person.get("typePersonne")!="pm":
                     continue
                 reg = person.get("numeroImmatriculation") or {}
+                if not _complete(person) or not _complete(reg):
+                    raise SourceError("Incomplete BODACC company.")
                 identifier = _compact(reg.get("numeroIdentification") or "") if isinstance(reg,dict) else ""
                 name = person.get("denomination")
                 if not notice_id or not re.fullmatch(r"[0-9]{9}",identifier) or not isinstance(name,str) or not name.strip():
@@ -263,24 +288,36 @@ def _fr_filings(q, limit, stamp):
     return list(rows.values())
 
 
+def _check_total(total, rows):
+    if total is not None and (type(total) is not int or total < len(rows) or (total and not rows)):
+        raise SourceError("Inconsistent registry count.")
+
+
 def _international(code,query,limit,stamp):
     rows = {}
     if code=="NO_BRREG":
         payload = _lookup(code,{"navn":query,"size":limit})
-        if (payload.get("page") or {}).get("totalElements")==0:
+        total = (payload.get("page") or {}).get("totalElements")
+        if total == 0 and "_embedded" not in payload:
             return []
-        for item in _items(payload.get("_embedded"),"enheter"):
+        entries = _items(payload.get("_embedded"), "enheter")
+        _check_total(total, entries)
+        for item in entries:
             reference = item.get("organisasjonsnummer")
-            state = "BANKRUPT" if item.get("konkurs") else "LIQUIDATION" if item.get("underAvvikling") else ""
+            state = "BANKRUPT" if item.get("konkurs") is True else "LIQUIDATION" if item.get("underAvvikling") is True else ""
             rows[reference]=_row(code,reference,item.get("navn"),"NO",stamp,status=state,
                 city=(item.get("forretningsadresse") or {}).get("poststed") or "",
                 activity_or_role=(item.get("organisasjonsform") or {}).get("beskrivelse") or "",
                 extra_details=(item.get("organisasjonsform") or {}).get("beskrivelse") or "")
     else:
         payload = _lookup(code,{"filter[entity.legalName]":query,"page[size]":limit})
-        for item in _items(payload,"data"):
+        entries = _items(payload,"data")
+        _check_total(((payload.get("meta") or {}).get("pagination") or {}).get("total"), entries)
+        for item in entries:
             attrs = item.get("attributes") or {}
             entity = attrs.get("entity") or {}
+            if not all(_complete(value) for value in (attrs, entity, entity.get("legalName"), attrs.get("registration", {}))):
+                raise SourceError("Incomplete GLEIF record.")
             reference = item.get("id")
             rows[reference]=_row(code,reference,(entity.get("legalName") or {}).get("name"),
                 entity.get("jurisdiction"),stamp,status=entity.get("status") or "",
@@ -321,6 +358,8 @@ async def _publish(actor, rows):
         if not size:
             return confirmed, True
         result = await actor.push_data(rows[confirmed:confirmed + size], charged_event_name=EVENT)
+        if type(result.charged_count) is not int or not 0 <= result.charged_count <= size:
+            raise RuntimeError("Invalid charge receipt. Check the dataset before retrying.")
         if result.charged_count != size:
             if not result.event_charge_limit_reached or not 0 <= result.charged_count < size:
                 raise RuntimeError("Unexpected charge count. Check the pricing and dataset before retrying.")
