@@ -83,7 +83,7 @@
         320
       ],
       "parameters": {
-        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = r.publication_number || r.notice_url || r.title;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const text = `${r.title || ''} ${r.buyer_name || ''}`.toLowerCase();\n  const hi = /software|cloud|cyber|ai|data|saas|digital/.test(text);\n  out.push({ json: { ...r, _priority_score: hi ? 92 : 45, _high_priority: hi, _alert_line: `Tender [${r.buyer_country}] ${r.title} (${r.buyer_name}) -> ${r.notice_url}` } });\n}\nreturn out;"
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = r.publication_number || r.notice_url || r.title || (r.error ? `err:${r.error}` : '');\n  if (!key || seen.has(key)) continue;\n  seen.add(key);\n  const title = String(r.title || '').trim();\n  const buyer = String(r.buyer_name || '').trim();\n  const incomplete = Boolean(r.error) || (!title && !r.publication_number);\n  const text = `${title} ${buyer}`;\n  const hi = !incomplete && /\\b(?:software|cloud|cyber\\w*|ai|data|saas|digital\\w*)\\b/i.test(text);\n  const alertLine = incomplete\n    ? `Tender Incomplete [${r.buyer_country || key}] ${r.error ? `Error=${r.error}` : 'missing tender fields'}`\n    : `Tender [${r.buyer_country || 'N/A'}] ${title || r.publication_number} (${buyer || 'Unknown buyer'}) -> ${r.notice_url || ''}`;\n  out.push({ json: { ...r, _priority_score: hi ? 92 : 45, _high_priority: hi, _alert_line: alertLine } });\n}\nreturn out;"
       }
     },
     {

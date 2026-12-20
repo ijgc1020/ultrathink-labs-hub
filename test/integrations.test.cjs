@@ -276,3 +276,84 @@ test('SEO/GEO prospect audit guards error, partial and null scores from coercing
   assert.match(output[2]._alert_line,/SEO=0\/100 GEO=0\/100/);
   for (const idx of [3,4,5,6,7]) assert.match(output[idx]._alert_line,/Incomplete/i);
 });
+
+test('App Store, SEC, ATS, TED, HN, ArXiv, Kalshi and TWSE templates guard error, zero, blank and missing fields', () => {
+  const appOut = format('appstore_bug_', [
+    { review_id: 'r0', app_id: '123', title: 'Zero stars', rating: 0, signal_tags: [] },
+    { review_id: 'r1', app_id: '123', title: 'Blank rating', rating: '', signal_tags: [] },
+    { review_id: 'r2', app_id: '123', title: 'Crash bug', rating: 5, signal_tags: ['BUG_CRASH'] },
+    { review_id: 'r3', app_id: '123', title: 'Great app', rating: 5, signal_tags: [] },
+    { review_id: 'r4', app_id: '123', error: 'timeout', rating: 1, signal_tags: ['BUG_CRASH'] },
+    {},
+  ]);
+  assert.deepEqual(Array.from(appOut, r => r._high_priority), [true, false, true, false, false]);
+  assert.match(appOut[0]._alert_line, /0★/);
+  assert.match(appOut[1]._alert_line, /n\/a/);
+  assert.match(appOut[4]._alert_line, /Incomplete/i);
+
+  const secOut = format('sec_ceo_', [
+    { ticker: 'NVDA', insider_name: 'CEO', insider_role: 'CEO', total_usd: 50000, filing_url: 'https://sec.example/1' },
+    { ticker: 'AAPL', insider_name: 'Director', insider_role: 'Director', total_usd: 250000, filing_url: 'https://sec.example/2' },
+    { ticker: 'MSFT', insider_name: 'VP', insider_role: 'VP', total_usd: '', filing_url: 'https://sec.example/3' },
+    { ticker: 'AMD', insider_name: 'CEO', insider_role: 'CEO', total_usd: 500000, error: 'rate limited' },
+    {},
+  ]);
+  assert.deepEqual(Array.from(secOut, r => r._high_priority), [true, true, false, false]);
+  assert.match(secOut[2]._alert_line, /bought n\/a/);
+  assert.match(secOut[3]._alert_line, /Incomplete/i);
+
+  const atsOut = format('ats_hiring_', [
+    { ats_provider: 'greenhouse', company_slug: 'stripe', job_id: '1', title: 'Staff AI Engineer', location: 'Remote' },
+    { ats_provider: 'greenhouse', company_slug: 'stripe', job_id: '2', title: 'Retail Email Specialist', location: 'NYC' },
+    { ats_provider: 'greenhouse', company_slug: 'stripe', job_id: '3', title: '', location: 'NYC' },
+    { ats_provider: 'greenhouse', company_slug: 'stripe', job_id: '4', title: 'Staff Security Engineer', error: 'HTTP 503' },
+    {},
+  ]);
+  assert.deepEqual(Array.from(atsOut, r => r._high_priority), [true, false, false, false]);
+  assert.match(atsOut[2]._alert_line, /Incomplete/i);
+  assert.match(atsOut[3]._alert_line, /Incomplete/i);
+
+  const tedOut = format('eu_ted_', [
+    { publication_number: '2026-1', buyer_country: 'DEU', title: 'Cloud Cybersecurity Platform', buyer_name: 'Ministry', notice_url: 'https://ted.example/1' },
+    { publication_number: '2026-2', buyer_country: 'FRA', title: 'Railway Maintenance Works', buyer_name: 'Rail Org', notice_url: 'https://ted.example/2' },
+    { publication_number: '2026-3', buyer_country: 'DEU', title: 'AI Cloud', error: 'portal unavailable' },
+    {},
+  ]);
+  assert.deepEqual(Array.from(tedOut, r => r._high_priority), [true, false, false]);
+  assert.match(tedOut[2]._alert_line, /Incomplete/i);
+
+  const hnOut = format('hackernews_', [
+    { object_id: '1', title: 'Show HN: Fast CLI', points: 120, story_url: 'https://cli.example' },
+    { object_id: '2', title: 'Show HN: Small tool', points: '', story_url: 'https://small.example' },
+    { object_id: '3', title: 'Show HN: Viral', points: 400, error: 'timeout' },
+    {},
+  ]);
+  assert.deepEqual(Array.from(hnOut, r => r._high_priority), [true, false, false]);
+  assert.match(hnOut[1]._alert_line, /Incomplete/i);
+  assert.match(hnOut[2]._alert_line, /Incomplete/i);
+
+  const arxivOut = format('arxiv_', [
+    { arxiv_id: '2612.0001', title: 'Reasoning Model', code_urls: ['https://github.com/org/repo'] },
+    { arxiv_id: '2612.0002', title: 'Theory Only', code_urls: [''] },
+    { arxiv_id: '2612.0003', title: 'Broken', code_urls: ['https://github.com/org/repo'], error: 'parse_error' },
+    {},
+  ]);
+  assert.deepEqual(Array.from(arxivOut, r => r._high_priority), [true, false, false]);
+  assert.match(arxivOut[2]._alert_line, /Incomplete/i);
+
+  const kalshiOut = format('kalshi_', [
+    { ticker: 'MKT-1', side: 'YES', daily_pool_usd: 75, est_daily_roi_pct: 1.5 },
+    { ticker: 'MKT-2', side: 'NO', daily_pool_usd: '', est_daily_roi_pct: '' },
+    { ticker: 'MKT-3', error: 'unavailable', daily_pool_usd: 500 },
+  ]);
+  assert.deepEqual(Array.from(kalshiOut, r => r._high_priority), [true, false]);
+  assert.match(kalshiOut[1]._alert_line, /Daily Pool=n\/a \| Est Daily ROI=n\/a/);
+
+  const twseOut = format('taiwan_tsmc_', [
+    { ticker: '2330', period_iso: '2026-11', yoy_change_pct: 22.5, monthly_revenue_twd_thousands: 100000 },
+    { ticker: '2317', period_iso: '2026-11', yoy_change_pct: '', monthly_revenue_twd_thousands: '' },
+    { ticker: '2454', period_iso: '2026-11', yoy_change_pct: 30, error: 'unavailable' },
+  ]);
+  assert.deepEqual(Array.from(twseOut, r => r._high_priority), [true, false]);
+  assert.match(twseOut[1]._alert_line, /YoY=n\/a Rev=n\/ak TWD/);
+});

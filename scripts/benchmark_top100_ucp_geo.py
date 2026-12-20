@@ -167,6 +167,10 @@ class _PooledResponseStream:
         self._key = key
         self._closed = False
 
+    @property
+    def closed(self):
+        return self._closed
+
     def read(self, amt=None):
         return self._resp.read(amt)
 

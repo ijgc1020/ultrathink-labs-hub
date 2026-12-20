@@ -1,4 +1,5 @@
 """Offline contract checks for the weekly discovery panel (stdlib only)."""
+import http.client
 import io
 import json
 import socket
@@ -199,6 +200,119 @@ class BenchmarkTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "26/100"):
                     bench.main()
             self.assertEqual(path.read_text(encoding="utf-8"), "existing")
+
+    def test_keepalive_handler_and_pooled_stream_200_301_404_and_close(self):
+        """Exercise _KeepAliveHTTPSHandler + _PooledResponseStream directly without mocking build_opener."""
+        self.addCleanup(bench._close_thread_connections)
+        bench._close_thread_connections()
+
+        class FakeHTTPResponse:
+            def __init__(self, status, reason, body, headers=None, will_close=False, length=None):
+                self.status = status
+                self.reason = reason
+                self._buf = io.BytesIO(body)
+                self._closed = False
+                self.will_close = will_close
+                self.length = len(body) if length is None else length
+                self.msg = Message()
+                for k, v in (headers or {}).items():
+                    self.msg[k] = v
+
+            def read(self, amt=None):
+                chunk = self._buf.read(amt)
+                if self.length is not None:
+                    self.length = max(0, self.length - len(chunk))
+                return chunk
+
+            def readline(self, limit=-1):
+                chunk = self._buf.readline(limit)
+                if self.length is not None:
+                    self.length = max(0, self.length - len(chunk))
+                return chunk
+
+            def isclosed(self):
+                return self._closed or (self.length == 0)
+
+            def close(self):
+                self._closed = True
+
+        created = []
+        plan = {}
+
+        class FakeHTTPSConnection(http.client.HTTPSConnection):
+            def __init__(self, host, port, timeout=None, context=None):
+                self.host = host
+                self.port = port
+                self.timeout = timeout
+                self.sock = None
+                self.closed = False
+                self.requests = []
+                created.append(self)
+
+            def request(self, method, target, body=None, headers=None):
+                self.requests.append((method, target, dict(headers or {})))
+
+            def getresponse(self):
+                return plan[(self.host, self.port)].pop(0)
+
+            def close(self):
+                self.closed = True
+
+        # 1. 200 OK via real build_opener + _KeepAliveHTTPSHandler + _PooledResponseStream
+        plan[("example.invalid", 443)] = [
+            FakeHTTPResponse(200, "OK", b"User-agent: *\nAllow: /\n", {"Content-Type": "text/plain", "Content-Length": "23"}),
+            FakeHTTPResponse(404, "Not Found", b"missing", {"Content-Length": "7"}),
+            FakeHTTPResponse(200, "OK", b"# Store\n", {"Content-Type": "text/plain", "Content-Length": "8"}),
+        ]
+        with patch.object(http.client, "HTTPSConnection", FakeHTTPSConnection):
+            status, ctype, text = bench.fetch_text(URL)
+            self.assertEqual((status, ctype, text), (200, "text/plain", "User-agent: *\nAllow: /\n"))
+            # 2. 404 followed by 200 reuses the exact same pooled keep-alive connection
+            s404 = bench.fetch_text("https://example.invalid/.well-known/ucp")
+            self.assertEqual(s404, (404, "", ""))
+            s200 = bench.fetch_text("https://example.invalid/llms.txt")
+            self.assertEqual(s200, (200, "text/plain", "# Store\n"))
+            self.assertEqual(len(created), 1, "Expected single keep-alive HTTPSConnection reused across 200 -> 404 -> 200")
+            self.assertEqual(len(created[0].requests), 3)
+            self.assertFalse(created[0].closed)
+
+        # 3. 301 apex -> www redirect exercises HTTPError close + .closed property on _PooledResponseStream
+        bench._close_thread_connections()
+        created.clear()
+        plan[("example.invalid", 443)] = [
+            FakeHTTPResponse(301, "Moved Permanently", b"moved", {"Location": "https://www.example.invalid/robots.txt", "Content-Length": "5"}),
+        ]
+        plan[("www.example.invalid", 443)] = [
+            FakeHTTPResponse(200, "OK", b"User-agent: *\nAllow: /\n", {"Content-Type": "text/plain", "Content-Length": "23"}),
+        ]
+        with patch.object(http.client, "HTTPSConnection", FakeHTTPSConnection):
+            status, ctype, text = bench.fetch_text(URL)
+            self.assertEqual((status, ctype, text), (200, "text/plain", "User-agent: *\nAllow: /\n"))
+            self.assertEqual([c.host for c in created], ["example.invalid", "www.example.invalid"])
+
+        # 4. Direct _PooledResponseStream.closed lifecycle (normal drain, will_close drop, idempotent close)
+        pool = {}
+        conn1 = FakeHTTPSConnection("a.invalid", 443)
+        pool[("a.invalid", 443)] = conn1
+        raw1 = FakeHTTPResponse(200, "OK", b"abcd")
+        stream1 = bench._PooledResponseStream(conn1, raw1, pool, ("a.invalid", 443))
+        self.assertFalse(stream1.closed)
+        self.assertEqual(stream1.read(2), b"ab")
+        stream1.close()
+        self.assertTrue(stream1.closed)
+        self.assertIn(("a.invalid", 443), pool)
+        self.assertFalse(conn1.closed)
+        stream1.close()  # idempotent
+        self.assertTrue(stream1.closed)
+
+        conn2 = FakeHTTPSConnection("b.invalid", 443)
+        pool[("b.invalid", 443)] = conn2
+        raw2 = FakeHTTPResponse(200, "OK", b"abcd", will_close=True)
+        stream2 = bench._PooledResponseStream(conn2, raw2, pool, ("b.invalid", 443))
+        stream2.close()
+        self.assertTrue(stream2.closed)
+        self.assertTrue(conn2.closed)
+        self.assertNotIn(("b.invalid", 443), pool)
 
 
 if __name__ == "__main__":

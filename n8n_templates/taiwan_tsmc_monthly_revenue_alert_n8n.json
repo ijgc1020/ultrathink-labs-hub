@@ -83,7 +83,7 @@
         320
       ],
       "parameters": {
-        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  if (!r.ticker || r.error) continue;\n  const key = `${r.ticker}:${r.period_iso || ''}`;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const hasYoy = r.yoy_change_pct != null && Number.isFinite(Number(r.yoy_change_pct));\n  const yoy = hasYoy ? Number(r.yoy_change_pct) : null;\n  const hi = hasYoy && Math.abs(yoy) >= 15;\n  out.push({ json: { ...r, _priority_score: hi ? 95 : 50, _high_priority: hi, _alert_line: `TWSE [${r.ticker} ${r.company_name_en || ''}] ${r.period_iso || ''} YoY=${hasYoy ? yoy + '%' : 'n/a'} Rev=${r.monthly_revenue_twd_thousands ?? 'n/a'}k TWD` } });\n}\nreturn out;"
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  if (!r.ticker || r.error) continue;\n  const key = `${r.ticker}:${r.period_iso || ''}`;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const hasYoy = r.yoy_change_pct != null && r.yoy_change_pct !== '' && Number.isFinite(Number(r.yoy_change_pct));\n  const yoy = hasYoy ? Number(r.yoy_change_pct) : null;\n  const hi = hasYoy && Math.abs(yoy) >= 15;\n  const rev = r.monthly_revenue_twd_thousands != null && r.monthly_revenue_twd_thousands !== '' ? r.monthly_revenue_twd_thousands : 'n/a';\n  out.push({ json: { ...r, _priority_score: hi ? 95 : 50, _high_priority: hi, _alert_line: `TWSE [${r.ticker} ${r.company_name_en || ''}] ${r.period_iso || ''} YoY=${hasYoy ? yoy + '%' : 'n/a'} Rev=${rev}k TWD` } });\n}\nreturn out;"
       }
     },
     {

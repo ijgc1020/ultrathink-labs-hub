@@ -2,8 +2,11 @@
 import ast
 import asyncio
 from datetime import datetime, timedelta, timezone
+from email.message import Message
+import gzip
 import importlib.util
 import io
+import json
 import os
 from pathlib import Path
 import sys
@@ -191,3 +194,77 @@ class DailyFeedRegression(unittest.TestCase):
                 self.assertEqual(res_mismatch['status'], 'ERROR')
                 self.assertEqual(res_mismatch['rows'], 0)
                 self.assertIn('Parquet row mismatch', res_mismatch['error'])
+
+    def test_gzip_and_corrupt_gzip_degradation_for_defi_and_kalshi(self):
+        def fake_resp(body: bytes, encoding: str = 'gzip'):
+            hdrs = Message()
+            if encoding:
+                hdrs['Content-Encoding'] = encoding
+            resp = Mock()
+            resp.headers = hdrs
+            resp.read.side_effect = io.BytesIO(body).read
+            resp.__enter__ = Mock(return_value=resp)
+            resp.__exit__ = Mock(return_value=False)
+            return resp
+
+        # 1. defi-liquidation-radar: valid gzip works; corrupt gzip raises ValueError("invalid gzip stream") and degrades to RuntimeError
+        defi, defi_cfg = load('defi-liquidation-radar')
+        valid_pos = {
+            'data': {
+                'marketPositions': {
+                    'items': [{
+                        'healthFactor': 0.95,
+                        'user': {'address': '0x' + '1' * 40},
+                        'state': {'borrowAssetsUsd': 50000, 'collateralUsd': 48000},
+                        'market': {
+                            'marketId': '0x' + 'a' * 64,
+                            'lltv': str(int(0.86 * 1e18)),
+                            'morphoBlue': {'chain': {'id': 8453, 'network': 'base'}},
+                            'loanAsset': {'symbol': 'USDC'},
+                            'collateralAsset': {'symbol': 'WETH'},
+                        },
+                    }],
+                    'pageInfo': {'countTotal': 1},
+                }
+            }
+        }
+        with patch('urllib.request.urlopen', return_value=fake_resp(gzip.compress(json.dumps(valid_pos).encode()))):
+            rows = defi.collect_records(defi_cfg)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['chain_id'], 8453)
+
+        with patch('urllib.request.urlopen', return_value=fake_resp(b'corrupt-gzip')):
+            with self.assertRaisesRegex(ValueError, 'invalid gzip stream'):
+                defi.request_text('https://blue-api.morpho.org/graphql', {'query': '{}'})
+            with self.assertRaisesRegex(RuntimeError, 'Morpho request failed'):
+                defi.collect_records(defi_cfg)
+
+        # 2. kalshi-lip-intelligence: valid gzip works; corrupt gzip on fee lookup degrades cleanly without zlib.error
+        kalshi, kalshi_cfg = load('kalshi-lip-intelligence')
+        now = datetime.now(timezone.utc)
+        prog_page = {'incentive_programs': [{
+            'market_ticker': 'SAMPLE-GZ', 'series_ticker': 'SAMPLEGZ', 'incentive_type': 'liquidity',
+            'period_reward': 2_000_000, 'target_size': 100, 'discount_factor_bps': 5000,
+            'start_date': (now - timedelta(days=1)).isoformat(), 'end_date': (now + timedelta(days=1)).isoformat(),
+        }]}
+        series_ok = {'series': {'fee_type': 'quadratic'}}
+        book_ok = {'orderbook_fp': {'yes_dollars': [[0.48, 250]], 'no_dollars': [[0.49, 250]]}}
+        with patch('urllib.request.urlopen', side_effect=[
+            fake_resp(gzip.compress(json.dumps(prog_page).encode())),
+            fake_resp(gzip.compress(json.dumps(series_ok).encode())),
+            fake_resp(gzip.compress(json.dumps(book_ok).encode())),
+        ]):
+            krows = kalshi.collect_records(kalshi_cfg)
+        self.assertEqual(len(krows), 1)
+        self.assertEqual(krows[0]['ticker'], 'SAMPLE-GZ')
+
+        with patch('urllib.request.urlopen', return_value=fake_resp(b'corrupt-gzip')):
+            with self.assertRaisesRegex(ValueError, 'invalid gzip stream'):
+                kalshi.request_text('https://external-api.kalshi.com/trade-api/v2/series/SAMPLEGZ')
+
+        with patch('urllib.request.urlopen', side_effect=[
+            fake_resp(gzip.compress(json.dumps(prog_page).encode())),
+            fake_resp(b'corrupt-gzip'),
+        ]):
+            with self.assertRaisesRegex(RuntimeError, 'Incomplete source coverage'):
+                kalshi.collect_records(kalshi_cfg)

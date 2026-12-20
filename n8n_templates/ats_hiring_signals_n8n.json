@@ -83,7 +83,7 @@
         320
       ],
       "parameters": {
-        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = `${r.ats_provider}:${r.company_slug}:${r.job_id || r.title}`;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const t = String(r.title || '').toLowerCase();\n  const hi = /staff|principal|lead|ai|ml|security/.test(t);\n  out.push({ json: { ...r, _priority_score: hi ? 92 : 50, _high_priority: hi, _alert_line: `ATS Job [${r.company_slug}] ${r.title} (${r.location || 'N/A'}) -> ${r.apply_url || ''}` } });\n}\nreturn out;"
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = (r.job_id || r.title || r.company_slug)\n    ? `${r.ats_provider || ''}:${r.company_slug || ''}:${r.job_id || r.title || ''}`\n    : (r.error ? `err:${r.error}` : '');\n  if (!key || seen.has(key)) continue;\n  seen.add(key);\n  const title = String(r.title || '').trim();\n  const incomplete = Boolean(r.error) || !title;\n  const hi = !incomplete && /\\b(?:staff|principal|lead|ai|ml|mlops|security)\\b/i.test(title);\n  const alertLine = incomplete\n    ? `ATS Job Incomplete [${r.company_slug || key}] ${r.error ? `Error=${r.error}` : 'missing job title'}`\n    : `ATS Job [${r.company_slug || 'unknown'}] ${title} (${r.location || 'N/A'}) -> ${r.apply_url || ''}`;\n  out.push({ json: { ...r, _priority_score: hi ? 92 : 50, _high_priority: hi, _alert_line: alertLine } });\n}\nreturn out;"
       }
     },
     {

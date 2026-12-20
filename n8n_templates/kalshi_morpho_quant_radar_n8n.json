@@ -83,7 +83,7 @@
         320
       ],
       "parameters": {
-        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  if (!r.ticker || r.error) continue;\n  const key = `${r.ticker}:${r.side || ''}`;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const pool = r.daily_pool_usd != null ? Number(r.daily_pool_usd) : NaN;\n  const hi = Number.isFinite(pool) && pool >= 50;\n  const roi = r.est_daily_roi_pct != null && Number.isFinite(Number(r.est_daily_roi_pct)) ? `${r.est_daily_roi_pct}%` : 'n/a';\n  out.push({ json: { ...r, _priority_score: hi ? 90 : 45, _high_priority: hi, _alert_line: `Kalshi LIP [${r.ticker}${r.side ? ' ' + r.side : ''}] Series=${r.series || ''} | Daily Pool=${Number.isFinite(pool) ? '$' + pool : 'n/a'} | Est Daily ROI=${roi}` } });\n}\nreturn out;"
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  if (!r.ticker || r.error) continue;\n  const key = `${r.ticker}:${r.side || ''}`;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const pool = r.daily_pool_usd != null && r.daily_pool_usd !== '' ? Number(r.daily_pool_usd) : NaN;\n  const hi = Number.isFinite(pool) && pool >= 50;\n  const roi = r.est_daily_roi_pct != null && r.est_daily_roi_pct !== '' && Number.isFinite(Number(r.est_daily_roi_pct)) ? `${Number(r.est_daily_roi_pct)}%` : 'n/a';\n  out.push({ json: { ...r, _priority_score: hi ? 90 : 45, _high_priority: hi, _alert_line: `Kalshi LIP [${r.ticker}${r.side ? ' ' + r.side : ''}] Series=${r.series || ''} | Daily Pool=${Number.isFinite(pool) ? '$' + pool : 'n/a'} | Est Daily ROI=${roi}` } });\n}\nreturn out;"
       }
     },
     {

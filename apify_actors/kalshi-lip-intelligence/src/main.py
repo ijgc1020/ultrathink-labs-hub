@@ -51,7 +51,10 @@ def _gunzip_bounded(raw, limit):
     while buf:
         dec = zlib.decompressobj(16 + zlib.MAX_WBITS)
         remaining = limit + 1 - len(out)
-        chunk = dec.decompress(buf, remaining)
+        try:
+            chunk = dec.decompress(buf, remaining)
+        except zlib.error as exc:
+            raise ValueError("invalid gzip stream") from exc
         out.extend(chunk)
         if len(out) > limit or dec.unconsumed_tail:
             raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")

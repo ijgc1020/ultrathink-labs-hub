@@ -11,6 +11,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v6
@@ -25,3 +26,7 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Run Python UCP and GEO benchmark tests
         run: python -m unittest discover -s test -p 'test_benchmark.py' -v
+      - name: Install Parquet test dependencies
+        run: pip install --no-cache-dir pandas pyarrow
+      - name: Run HF Parquet benchmark feed tests
+        run: python -m unittest discover -s multi_marketplace/hf_daas_pipeline -p 'test_benchmark_feed.py' -v

@@ -1,7 +1,10 @@
 """Consumer regression checks. No network, SDK installation, credentials or billing needed."""
 from datetime import datetime, timedelta, timezone
 import asyncio
+import gzip
 import importlib.util
+import io
+from email.message import Message
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 import json
@@ -158,6 +161,28 @@ class HiringCases(Offline):
             with self.assertRaises(ValueError):
                 self.actor.collect_records({'companies':companies})
 
+    def test_gzip_and_corrupt_gzip_degradation(self):
+        def fake_resp(body: bytes, encoding: str = 'gzip'):
+            hdrs = Message()
+            if encoding:
+                hdrs['Content-Encoding'] = encoding
+            resp = Mock()
+            resp.headers = hdrs
+            resp.read.side_effect = io.BytesIO(body).read
+            resp.__enter__ = Mock(return_value=resp)
+            resp.__exit__ = Mock(return_value=False)
+            return resp
+
+        valid_gz = gzip.compress(json.dumps({'jobs': [{'id': 'g1', 'title': 'Staff Engineer', 'location': {'name': 'Remote'}}]}).encode())
+        with patch('urllib.request.urlopen', return_value=fake_resp(valid_gz)):
+            rows = self.actor.collect_records({'companies': ['greenhouse:acme']})
+        self.assertEqual([r['job_id'] for r in rows], ['g1'])
+
+        with patch('urllib.request.urlopen', return_value=fake_resp(b'not-a-valid-gzip-stream')):
+            with self.assertRaisesRegex(ValueError, 'invalid gzip stream'):
+                self.actor.get_json('https://boards-api.greenhouse.io/v1/boards/acme/jobs')
+            self.assertEqual(self.actor.collect_records({'companies': ['greenhouse:acme']}), [])
+
 
 class TenderCases(Offline):
     actor=load('eu-ted-procurement-tenders')
@@ -191,6 +216,28 @@ class TenderCases(Offline):
     def test_bad_country(self):
         with self.assertRaises(ValueError):
             self.actor.collect_records({'countries':['DE']})
+
+    def test_gzip_and_corrupt_gzip_degradation(self):
+        def fake_resp(body: bytes, encoding: str = 'gzip'):
+            hdrs = Message()
+            if encoding:
+                hdrs['Content-Encoding'] = encoding
+            resp = Mock()
+            resp.headers = hdrs
+            resp.read.side_effect = io.BytesIO(body).read
+            resp.__enter__ = Mock(return_value=resp)
+            resp.__exit__ = Mock(return_value=False)
+            return resp
+
+        uk_gz = gzip.compress(json.dumps({'releases': [{'id': 'uk-1', 'date': self.now.isoformat(), 'tender': {'title': 'Cloud Platform'}}]}).encode())
+        with patch('urllib.request.urlopen', side_effect=[fake_resp(b'corrupt-gzip-bytes'), fake_resp(uk_gz)]):
+            rows = self.actor.collect_records({'daysBack': 2, 'keyword': 'cloud'})
+        self.assertEqual([r['publication_number'] for r in rows], ['uk-1'])
+        self.assertEqual(rows[0]['unavailable_sources'], ['EU TED'])
+
+        with patch('urllib.request.urlopen', side_effect=[fake_resp(b'corrupt'), fake_resp(b'corrupt')]):
+            with self.assertRaises(RuntimeError):
+                self.actor.collect_records({'daysBack': 2})
 
 if __name__=='__main__':
     unittest.main()

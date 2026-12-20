@@ -83,7 +83,7 @@
         320
       ],
       "parameters": {
-        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = r.object_id || r.hn_discussion_url || r.story_url || r.title;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const pts = Number(r.points || 0);\n  const hi = pts >= 80;\n  out.push({ json: { ...r, _priority_score: hi ? 91 : 45, _high_priority: hi, _alert_line: `HN [${pts} pts] ${r.title || ''} -> ${r.story_url || r.hn_discussion_url || ''}` } });\n}\nreturn out;"
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const key = r.object_id || r.hn_discussion_url || r.story_url || r.title || (r.error ? `err:${r.error}` : '');\n  if (!key || seen.has(key)) continue;\n  seen.add(key);\n  const hasPts = r.points != null && r.points !== '' && Number.isFinite(Number(r.points));\n  const pts = hasPts ? Number(r.points) : null;\n  const title = String(r.title || '').trim();\n  const incomplete = Boolean(r.error) || !hasPts || !title;\n  const hi = !incomplete && pts >= 80;\n  const alertLine = incomplete\n    ? `HN Incomplete [${r.object_id || key}] ${r.error ? `Error=${r.error}` : 'missing story points or title'}`\n    : `HN [${pts} pts] ${title} -> ${r.story_url || r.hn_discussion_url || ''}`;\n  out.push({ json: { ...r, _priority_score: hi ? 91 : 45, _high_priority: hi, _alert_line: alertLine } });\n}\nreturn out;"
       }
     },
     {
