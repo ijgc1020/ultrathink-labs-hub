@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Ultrathink Labs Global Edge Data, Google UCP, EU Compliance & x402 v2 Agent Decision API",
-    "version": "4.7.0",
+    "version": "4.8.0",
     "contact": {
       "name": "Ultrathink Labs",
       "email": "ijgc1020pr@gmail.com",
@@ -1741,27 +1741,9 @@
               "status": {
                 "type": "string"
               },
-              "period_end": {
+              "accounting_standard": {
                 "type": [
                   "string",
-                  "null"
-                ]
-              },
-              "latest_annual_report_date": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "xbrl_data_stale": {
-                "type": [
-                  "boolean",
-                  "null"
-                ]
-              },
-              "xbrl_filing_lag_days": {
-                "type": [
-                  "number",
                   "null"
                 ]
               },
@@ -1771,7 +1753,61 @@
                   "null"
                 ]
               },
+              "revenue_period_start": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revenue_period_end": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revenue_yoy_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "net_income_latest_usd": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "net_income_period_start": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "net_income_period_end": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "operating_income_period_start": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "operating_income_period_end": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "operating_margin_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "cash_and_equivalents_usd": {
                 "type": [
                   "number",
                   "null"
@@ -1783,15 +1819,63 @@
                   "null"
                 ]
               },
+              "long_term_debt_usd": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
               "debt_period_end": {
                 "type": [
                   "string",
                   "null"
                 ]
               },
+              "shares_outstanding": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
               "shares_period_end": {
                 "type": [
                   "string",
+                  "null"
+                ]
+              },
+              "period_end": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "latest_annual_filing_form": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "latest_annual_filing_date": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "latest_annual_report_date": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "xbrl_filing_lag_days": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "xbrl_data_stale": {
+                "type": [
+                  "boolean",
                   "null"
                 ]
               }
@@ -3867,7 +3951,8 @@
               "type": "number",
               "exclusiveMinimum": 0,
               "exclusiveMaximum": 1000000000000,
-              "multipleOf": 0.01
+              "multipleOf": 0.01,
+              "description": "Customs goods value in USD."
             }
           },
           {
@@ -3877,7 +3962,8 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1000,
-              "multipleOf": 0.000001
+              "multipleOf": 0.000001,
+              "description": "Optional manual base duty rate percentage."
             }
           },
           {
@@ -3888,7 +3974,8 @@
               "default": 0,
               "minimum": 0,
               "exclusiveMaximum": 1000000000000,
-              "multipleOf": 0.01
+              "multipleOf": 0.01,
+              "description": "Shipping and freight cost in USD."
             }
           },
           {
@@ -3898,7 +3985,8 @@
               "type": "integer",
               "default": 10,
               "minimum": 1,
-              "maximum": 1000000
+              "maximum": 1000000,
+              "description": "Number of units in the shipment."
             }
           },
           {
@@ -4016,39 +4104,51 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "productName": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Product name."
                   },
                   "sku": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Product SKU or model code."
                   },
                   "gtin": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "8, 12, 13, or 14-digit GS1 GTIN/EAN barcode."
                   },
                   "manufacturerName": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Manufacturer legal name."
                   },
                   "manufacturerAddress": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Manufacturer postal address."
                   },
                   "manufacturerEmail": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Manufacturer electronic contact."
                   },
                   "euRpName": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "EU Responsible Person name."
                   },
                   "euRpAddress": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "EU Responsible Person postal address."
                   },
                   "euRpEmail": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "EU Responsible Person contact email."
                   },
                   "warnings": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Product safety warnings and instructions."
                   },
                   "ageGrade": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Minimum recommended age grade."
                   }
                 }
               }
@@ -4184,6 +4284,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": [
                   "cnCode",
                   "originCountry",
@@ -4191,19 +4292,24 @@
                 ],
                 "properties": {
                   "cnCode": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "8-digit EU Combined Nomenclature (CN) code."
                   },
                   "originCountry": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "ISO 3166-1 alpha-2 country of origin."
                   },
                   "importerName": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Importer or domestic manufacturer name."
                   },
                   "importerEori": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "EU EORI importer number."
                   },
                   "reportingQuarter": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "CBAM reporting quarter (e.g. 2026-Q3)."
                   },
                   "massTonnes": {
                     "anyOf": [
@@ -4215,7 +4321,8 @@
                         "type": "string",
                         "pattern": "^[0-9]+([.][0-9]{1,4})?$"
                       }
-                    ]
+                    ],
+                    "description": "Net imported mass in metric tonnes."
                   },
                   "directSeeOverride": {
                     "anyOf": [
@@ -4227,7 +4334,8 @@
                         "type": "string",
                         "pattern": "^[0-9]+([.][0-9]{1,6})?$"
                       }
-                    ]
+                    ],
+                    "description": "Optional verified direct specific embedded emissions (tCO2e/t)."
                   },
                   "indirectSeeOverride": {
                     "anyOf": [
@@ -4239,7 +4347,8 @@
                         "type": "string",
                         "pattern": "^[0-9]+([.][0-9]{1,6})?$"
                       }
-                    ]
+                    ],
+                    "description": "Optional verified indirect specific embedded emissions (tCO2e/t)."
                   },
                   "carbonPricePaidEurPerT": {
                     "anyOf": [
@@ -4251,7 +4360,8 @@
                         "type": "string",
                         "pattern": "^[0-9]+([.][0-9]{1,2})?$"
                       }
-                    ]
+                    ],
+                    "description": "Carbon price effectively paid in origin country (EUR/tCO2e)."
                   },
                   "euEtsPriceEurPerT": {
                     "anyOf": [
@@ -4263,7 +4373,8 @@
                         "type": "string",
                         "pattern": "^[0-9]+([.][0-9]{1,2})?$"
                       }
-                    ]
+                    ],
+                    "description": "EU ETS reference price per tCO2e in EUR."
                   }
                 }
               }
@@ -4301,30 +4412,38 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": [
                   "gtin"
                 ],
                 "properties": {
                   "productName": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Product name."
                   },
                   "brand": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Product brand name."
                   },
                   "gtin": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "8, 12, 13, or 14-digit GS1 GTIN/EAN barcode."
                   },
                   "serial": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Item serial or batch identifier."
                   },
                   "domain": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Merchant public domain for GS1 Digital Link."
                   },
                   "category": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Product category label."
                   },
                   "countryOfOrigin": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "ISO 3166-1 alpha-2 origin country."
                   },
                   "carbonFootprintKg": {
                     "anyOf": [
@@ -4336,7 +4455,8 @@
                         "type": "string",
                         "pattern": "^[0-9]+([.][0-9]{1,6})?$"
                       }
-                    ]
+                    ],
+                    "description": "Lifecycle carbon footprint in kg CO2e."
                   },
                   "recycledContentPct": {
                     "anyOf": [
@@ -4348,7 +4468,8 @@
                         "type": "string",
                         "pattern": "^[0-9]+([.][0-9]{1,4})?$"
                       }
-                    ]
+                    ],
+                    "description": "Recycled material share percentage (0-100)."
                   },
                   "repairabilityScore": {
                     "anyOf": [
@@ -4360,11 +4481,13 @@
                         "type": "string",
                         "pattern": "^[0-9]+([.][0-9]{1,4})?$"
                       }
-                    ]
+                    ],
+                    "description": "Repairability score (0-10)."
                   },
                   "sparePartsYears": {
                     "type": "integer",
-                    "minimum": 0
+                    "minimum": 0,
+                    "description": "Guaranteed spare-parts availability in years."
                   }
                 }
               }
@@ -4402,6 +4525,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": [
                   "invoiceNumber",
                   "issueDate",
@@ -4412,36 +4536,45 @@
                 "description": "Supply buyerReference for XRechnung. Provide vatRatePct for standard VAT, zero or omit for exempt invoices. Reject unsupported data instead of truncating it.",
                 "properties": {
                   "invoiceNumber": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Invoice identifier."
                   },
                   "sellerName": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Seller legal entity name."
                   },
                   "sellerVat": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Seller VAT ID (e.g. DE123456789)."
                   },
                   "sellerIban": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Seller IBAN for EPC GiroCode."
                   },
                   "buyerName": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Buyer legal entity name."
                   },
                   "buyerReference": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Buyer Leitweg-ID or order reference."
                   },
                   "currency": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "ISO 4217 currency code (e.g. EUR)."
                   },
                   "issueDate": {
                     "type": "string",
-                    "format": "date"
+                    "format": "date",
+                    "description": "Invoice issue date (YYYY-MM-DD)."
                   },
                   "format": {
                     "type": "string",
                     "enum": [
                       "xrechnung",
                       "factur-x"
-                    ]
+                    ],
+                    "description": "Target EN 16931 profile format."
                   },
                   "taxScheme": {
                     "type": "string",
@@ -4449,7 +4582,8 @@
                       "standard",
                       "kleinunternehmer_de",
                       "franchise_tva_fr"
-                    ]
+                    ],
+                    "description": "VAT or small-business exemption scheme."
                   },
                   "vatRatePct": {
                     "anyOf": [
@@ -4462,12 +4596,14 @@
                         "pattern": "^[0-9]+([.][0-9]{1,2})?$"
                       }
                     ],
+                    "description": "VAT percentage rate (0-30).",
                     "maximum": 30
                   },
                   "items": {
                     "type": "array",
                     "minItems": 1,
                     "maxItems": 100,
+                    "description": "Invoice line items (1-100).",
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -4478,10 +4614,12 @@
                       ],
                       "properties": {
                         "description": {
-                          "type": "string"
+                          "type": "string",
+                          "description": "Line item description."
                         },
                         "unitCode": {
-                          "type": "string"
+                          "type": "string",
+                          "description": "UN/ECE Rec 20 unit code (e.g. HUR, C62)."
                         },
                         "qty": {
                           "anyOf": [
@@ -4493,7 +4631,8 @@
                               "type": "string",
                               "pattern": "^[0-9]+([.][0-9]{1,6})?$"
                             }
-                          ]
+                          ],
+                          "description": "Positive line quantity."
                         },
                         "unitPrice": {
                           "anyOf": [
@@ -4505,7 +4644,8 @@
                               "type": "string",
                               "pattern": "^[0-9]+([.][0-9]{1,6})?$"
                             }
-                          ]
+                          ],
+                          "description": "Net unit price."
                         }
                       }
                     }
@@ -4584,52 +4724,67 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "description": "Draft only. Include all applicable evidence to enable a tracking label. Laboratory status is not verified.",
                 "properties": {
                   "productName": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Product name."
                   },
                   "sku": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Product SKU or model code."
                   },
                   "ageRange": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Intended child age range."
                   },
                   "batchCode": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Manufacturing batch or lot code."
                   },
                   "importerName": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Importer or domestic manufacturer name."
                   },
                   "importerAddress": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Importer mailing address."
                   },
                   "importerPhoneEmail": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Importer phone and email contact."
                   },
                   "recordsCustodian": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Test-record custodian contact details."
                   },
                   "mfgDateLocation": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Manufacture month/year and city/country."
                   },
                   "testDateLocation": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Third-party test date and location."
                   },
                   "laboratoryName": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "CPSC-accepted testing laboratory name."
                   },
                   "laboratoryAddress": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Testing laboratory street address."
                   },
                   "laboratoryContact": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Testing laboratory phone or email."
                   },
                   "citations": {
                     "type": "array",
                     "items": {
                       "type": "string"
-                    }
+                    },
+                    "description": "Applicable CPSC safety rule citations."
                   }
                 }
               }
