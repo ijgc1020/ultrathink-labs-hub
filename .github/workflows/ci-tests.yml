@@ -20,6 +20,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Run Python static analysis (Ruff and Bandit SAST)
+        run: |
+          pip install --no-cache-dir ruff bandit
+          ruff check .
+          bandit -r -ll apify_actors scripts
       - name: Run Node integration and template tests
         run: node --test test/integrations.test.cjs
       - name: Run Python actor and daily mirror tests

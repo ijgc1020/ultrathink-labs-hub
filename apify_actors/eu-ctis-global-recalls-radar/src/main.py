@@ -14,13 +14,30 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 
+_UNSAFE_XML_DECL_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
+
+
+def _assert_https(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError(f"Blocked non-HTTPS URL scheme: {parsed.scheme!r}")
+    return url
+
+
+def _parse_xml_safe(xml_text: str) -> ET.Element:
+    if not isinstance(xml_text, str) or _UNSAFE_XML_DECL_RE.search(xml_text):
+        raise ValueError("Unsafe XML document rejected (DOCTYPE/ENTITY not allowed).")
+    return ET.fromstring(xml_text)  # nosec B314
+
+
 def _get(url: str, body: dict[str, Any] | None = None, as_text: bool = False) -> Any:
+    _assert_https(url)
     data = json.dumps(body).encode("utf-8") if body is not None else None
     headers = {"User-Agent": "UltrathinkLabs/2.1", "Accept": "application/xml,text/xml,*/*" if as_text else "application/json"}
     if body is not None:
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, method="POST" if body is not None else "GET", headers=headers)
-    with urllib.request.urlopen(req, timeout=22) as resp:
+    with urllib.request.urlopen(req, timeout=22) as resp:  # nosec B310
         if getattr(resp, "status", 200) != 200 or getattr(resp, "headers", {}).get("Content-Range"):
             raise ValueError("Incomplete source response.")
         raw = resp.read(8_000_001)
@@ -106,7 +123,7 @@ def _cpsc_records(data, now_dt, now):
 
 
 def _rasff_records(rss, kw, now):
-    root = ET.fromstring(rss)
+    root = _parse_xml_safe(rss)
     channel = root.find("channel")
     if root.tag != "rss" or channel is None or channel.find("error") is not None:
         raise ValueError("Unexpected RASFF response.")

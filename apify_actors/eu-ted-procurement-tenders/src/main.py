@@ -9,6 +9,7 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zlib
 from datetime import datetime, timedelta, timezone
@@ -56,12 +57,20 @@ def _gunzip_bounded(raw: bytes, limit: int) -> bytes:
     return bytes(out)
 
 
+def _assert_https(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError(f"Blocked non-HTTPS URL scheme: {parsed.scheme!r}")
+    return url
+
+
 def _fetch(req, limit: int = 8_000_000):
+    _assert_https(req.full_url)
     if not req.has_header("Accept-encoding"):
         req.add_header("Accept-Encoding", "gzip, identity")
     for attempt in range(2):
         try:
-            with urllib.request.urlopen(req, timeout=20) as response:
+            with urllib.request.urlopen(req, timeout=20) as response:  # nosec B310
                 raw = response.read(limit + 1)
                 if len(raw) > limit:
                     raise ValueError("Portal response exceeded safe size limit.")

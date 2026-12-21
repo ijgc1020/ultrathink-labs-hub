@@ -87,6 +87,49 @@ class RecallCases(Offline):
         with patch.object(self.actor, '_get', side_effect=OSError()), self.assertRaises(RuntimeError):
             self.actor.collect_records(dict(mode='EU_CTIS_TRIALS', keyword='oncology'))
 
+    def test_rasff_xml_bomb_and_doctype_rejected(self):
+        payloads = [
+            '<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;">]><rss><channel></channel></rss>',
+            '<!doctype html><html></html>',
+            '<!ENTITY xxe SYSTEM "file:///etc/passwd"><rss><channel></channel></rss>',
+            '<!  entity test "boom"><rss><channel></channel></rss>',
+        ]
+        for bad_xml in payloads:
+            with self.subTest(xml=bad_xml[:40]), self.assertRaises(ValueError):
+                self.actor._rasff_records(bad_xml, '', '2026-12-21T00:00:00Z')
+
+        valid_rss = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<rss version="2.0"><channel><item>'
+            '<title><![CDATA[Recall alert: Organic spice mix]]></title>'
+            '<link>https://webgate.ec.europa.eu/rasff-window/screen/notification/123456</link>'
+            '<pubDate>Mon, 21 Dec 2026 10:00:00 GMT</pubDate>'
+            '</item></channel></rss>'
+        )
+        rows = self.actor._rasff_records(valid_rss, 'spice', '2026-12-21T12:00:00Z')
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['reference'], '123456')
+
+    def test_all_actors_reject_non_https_urls_before_network(self):
+        import urllib.request
+        actor_callers = [
+            ('ats-direct-jobs-api', lambda m, u: m.get_json(u)),
+            ('biotech-fda-catalyst-radar', lambda m, u: m._request(u)),
+            ('defi-liquidation-radar', lambda m, u: m.request_text(u)),
+            ('eu-ctis-global-recalls-radar', lambda m, u: m._get(u)),
+            ('eu-latam-kyb-company-registry', lambda m, u: m._request(u)),
+            ('eu-ted-procurement-tenders', lambda m, u: m._fetch(urllib.request.Request(u))),
+            ('kalshi-lip-intelligence', lambda m, u: m.request_text(u)),
+            ('openfda-drug-device-recalls', lambda m, u: m._request(u)),
+            ('taiwan-semiconductor-monthly-revenue', lambda m, u: m.request_text(u)),
+        ]
+        bad_urls = ['file:///etc/passwd', 'http://example.com/data.json', 'ftp://example.com/a', 'https://']
+        for slug, invoke in actor_callers:
+            mod = load(slug)
+            for bad_url in bad_urls:
+                with self.subTest(actor=slug, url=bad_url), self.assertRaises(ValueError):
+                    invoke(mod, bad_url)
+
 
 class RecallBillingCases(Offline):
     actor=load('eu-ctis-global-recalls-radar')

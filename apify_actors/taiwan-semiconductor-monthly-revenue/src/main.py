@@ -10,11 +10,9 @@ import math
 import os
 import re
 import sys
-import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
-from typing import Any
 
 def amount(value):
     if value is None or isinstance(value, bool):
@@ -33,7 +31,15 @@ def setting(cfg, key, default, low, high, *, integer=False):
     return int(value) if integer else value
 
 
+def _assert_https(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError(f"Blocked non-HTTPS URL scheme: {parsed.scheme!r}")
+    return url
+
+
 def request_text(url, payload=None, timeout=15, agent="UltrathinkLabs/1.2", limit=4_000_000):
+    _assert_https(url)
     headers = {"User-Agent": agent, "Accept": "application/json, text/csv",
                "Accept-Encoding": "identity"}
     data = None
@@ -41,7 +47,7 @@ def request_text(url, payload=None, timeout=15, agent="UltrathinkLabs/1.2", limi
         data = json.dumps(payload, allow_nan=False).encode()
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(url, data=data, headers=headers)
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310
         if getattr(response, "status", 200) != 200 or getattr(response, "headers", {}).get("Content-Range"):
             raise RuntimeError("TWSE returned an incomplete response.")
         raw = response.read(limit + 1)

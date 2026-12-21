@@ -1,0 +1,4 @@
+title = "ultrathink-labs-hub gitleaks configuration"
+
+[extend]
+useDefault = true

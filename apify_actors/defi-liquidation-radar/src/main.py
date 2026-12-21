@@ -16,7 +16,6 @@ import urllib.parse
 import urllib.request
 import zlib
 from datetime import datetime, timezone
-from typing import Any
 
 LOG = logging.getLogger(__name__)
 
@@ -63,7 +62,15 @@ def _gunzip_bounded(raw, limit):
     return bytes(out)
 
 
+def _assert_https(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError(f"Blocked non-HTTPS URL scheme: {parsed.scheme!r}")
+    return url
+
+
 def request_text(url, payload=None, timeout=15, agent="UltrathinkLabs/1.1", limit=4_000_000):
+    _assert_https(url)
     headers = {"User-Agent": agent, "Accept": "application/json, application/xml, text/html, */*",
                "Accept-Encoding": "gzip, identity"}
     data = None
@@ -73,7 +80,7 @@ def request_text(url, payload=None, timeout=15, agent="UltrathinkLabs/1.1", limi
     request = urllib.request.Request(url, data=data, headers=headers)
     for attempt in range(2):
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310
                 raw = response.read(limit + 1)
                 if len(raw) > limit:
                     raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")

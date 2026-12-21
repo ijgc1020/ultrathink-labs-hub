@@ -18,14 +18,22 @@ class SourceError(RuntimeError):
     """A provider could not establish a result, including an empty result."""
 
 
+def _assert_https(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError(f"Blocked non-HTTPS URL scheme: {parsed.scheme!r}")
+    return url
+
+
 def _request(url, timeout=15, body=None):
+    _assert_https(url)
     headers = {"User-Agent": AGENT, "Accept": "application/json"}
     if body is not None:
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, headers=headers)
     status = 0
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as response:
+        with urllib.request.urlopen(req, timeout=timeout) as response:  # nosec B310
             if getattr(response, "status", 200) != 200 or getattr(response, "headers", {}).get("Content-Range"):
                 raise SourceError("Source returned an incomplete response.")
             data = response.read(MAX_BYTES + 1)

@@ -38,14 +38,22 @@ def _gunzip_bounded(raw: bytes, limit: int) -> bytes:
     return bytes(out)
 
 
+def _assert_https(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError(f"Blocked non-HTTPS URL scheme: {parsed.scheme!r}")
+    return url
+
+
 def get_json(url: str, timeout: int = 12, limit: int = 10_000_000) -> Any:
+    _assert_https(url)
     req = urllib.request.Request(
         url,
         headers={"User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Encoding": "gzip, identity"},
     )
     for attempt in range(2):
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:  # nosec B310
                 raw = r.read(limit + 1)
                 if len(raw) > limit:
                     raise ValueError("ATS response exceeded safe byte limit.")
