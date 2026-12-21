@@ -166,7 +166,7 @@ def fetch_positions(chains, ceiling, scan_limit):
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(offsets))) as pool:
             pages = list(pool.map(lambda args: _fetch_page(*args), offsets))
         short = False
-        for (skip, expected_take), (batch, page_total) in zip(offsets, pages):
+        for (_skip, expected_take), (batch, page_total) in zip(offsets, pages, strict=True):
             if not batch and isinstance(page_total, int) and page_total > len(collected):
                 raise RuntimeError("Morpho stopped before the end of the requested page range.")
             collected.extend(batch)

@@ -227,7 +227,7 @@ def estimate_sides(row, book, budget):
         return []
     target = row["target_size"]
     sides = []
-    for label, side in zip(("YES", "NO"), bids):
+    for label, side in zip(("YES", "NO"), bids, strict=True):
         price, ahead, queue, weight, total = score_side(side, target, row["discount_factor"])
         if total < target or weight <= 0:
             return []

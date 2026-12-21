@@ -88,7 +88,7 @@ def parse_table(text):
                     continue
                 if len(fields) != len(headers):
                     raise RuntimeError("TWSE returned a CSV row with an unexpected column count.")
-                rows.append(dict(zip(headers, fields)))
+                rows.append(dict(zip(headers, fields, strict=True)))
     except (csv.Error, json.JSONDecodeError) as exc:
         raise RuntimeError("TWSE returned a malformed company table.") from exc
     if not isinstance(rows, list) or not rows:

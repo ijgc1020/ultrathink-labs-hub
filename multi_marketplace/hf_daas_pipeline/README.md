@@ -1,6 +1,6 @@
-# Hugging Face Parquet Dataset-as-a-Service (DaaS) Pipeline
+# Hugging Face Sample Parquet Datasets Pipeline
 
-Automated daily builder that converts **10 live Ultrathink Labs datasets** (9 pure-HTTP Actor sample feeds + the 2026 Top-100 Global Google UCP, A2A & `/llms.txt` Brand Benchmark) into **Hugging Face Hub-native Apache Parquet** repositories (`data/train-00000-of-00001.parquet`) under `ijgc1020/<slug>` with YAML Dataset Cards (`README.md`) ready for instant SQL Dataset Viewer indexing.
+Local and CI builder that converts **10 live Ultrathink Labs datasets** (9 pure-HTTP Actor sample feeds + the 2026 Top-100 Global Google UCP, A2A & `/llms.txt` Brand Benchmark) into **Hugging Face Hub-native Apache Parquet** sample dataset repositories (`data/train-00000-of-00001.parquet`) under `ijgc1020/<slug>` with YAML Dataset Cards (`README.md`) ready for instant SQL Dataset Viewer indexing.
 
 ## Published Datasets (`10` under `ijgc1020/<slug>`)
 1. `ijgc1020/ultrathink-ats-direct-jobs-sample` — Direct Greenhouse, Lever & Ashby Open Jobs
@@ -23,5 +23,5 @@ Automated daily builder that converts **10 live Ultrathink Labs datasets** (9 pu
 python3 multi_marketplace/hf_daas_pipeline/build_daily_feeds.py
 ```
 
-## Automate Daily Push (Zero-Cost GitHub Actions)
-`.github/workflows/daily-hf-parquet-sync.yml` runs `build_daily_feeds.py --allow-partial` on a daily GitHub Actions cron (`0 13 * * *`) and uploads each generated folder under `multi_marketplace/hf_daas_pipeline/datasets/<slug>/` to `ijgc1020/<slug>` (`--repo-type dataset`).
+## Optional Hub Upload Workflow
+`.github/workflows/daily-hf-parquet-sync.yml` runs `build_daily_feeds.py --allow-partial` and uploads each generated sample folder under `multi_marketplace/hf_daas_pipeline/datasets/<slug>/` to `ijgc1020/<slug>` (`--repo-type dataset`) when a valid Hugging Face write token is configured.

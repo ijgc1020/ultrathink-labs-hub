@@ -23,10 +23,12 @@ jobs:
       - name: Run Python static analysis (Ruff and Bandit SAST)
         run: |
           pip install --no-cache-dir ruff bandit
-          ruff check .
+          ruff check --select E9,F,B .
           bandit -r -ll apify_actors scripts
+      - name: Run Unified Ecosystem Contract Parity Gate
+        run: node scripts/check-ecosystem-parity.mjs
       - name: Run Node integration and template tests
-        run: node --test test/integrations.test.cjs
+        run: node --test test/integrations.test.cjs test/geo_preflight_action.test.mjs
       - name: Run Python actor and daily mirror tests
         run: python -m unittest discover -s tests -v
       - name: Run Python UCP and GEO benchmark tests

@@ -40,7 +40,7 @@ class BenchmarkFeed(unittest.TestCase):
         table = pq.read_table(self.output / "data" / "train-00000-of-00001.parquet")
         rows = [json.loads(line) for line in (self.output / "sample.jsonl").read_text("utf-8").splitlines()]
         self.assertEqual(len(rows), table.num_rows)
-        for row, parquet in zip(rows, table.to_pylist()):
+        for row, parquet in zip(rows, table.to_pylist(), strict=True):
             for field in ("blocked_ai_bots", "unavailable"):
                 if parquet[field] is not None:
                     parquet[field] = json.loads(parquet[field])

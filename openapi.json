@@ -1,8 +1,21 @@
 {
   "openapi": "3.1.0",
+  "x-service-info": {
+    "categories": [
+      "data",
+      "search",
+      "blockchain",
+      "web"
+    ],
+    "docs": {
+      "homepage": "https://eurocompliancestudio.com",
+      "apiReference": "https://api.eurocompliancestudio.com/openapi.json",
+      "llms": "https://api.eurocompliancestudio.com/llms.txt"
+    }
+  },
   "info": {
     "title": "Ultrathink Labs Global Edge Data, Google UCP, EU Compliance & x402 v2 Agent Decision API",
-    "version": "4.8.0",
+    "version": "4.9.0",
     "contact": {
       "name": "Ultrathink Labs",
       "email": "ijgc1020pr@gmail.com",
@@ -2456,6 +2469,12 @@
         "name": "PAYMENT-SIGNATURE",
         "description": "Base64 x402 v2 authorization for a reviewed quote. Omit when requesting a quote."
       },
+      "PaymentAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization",
+        "description": "MPP Payment credential (Authorization: Payment <base64url>) for Tempo Mainnet USDC.e."
+      },
       "ApiKeyAuth": {
         "type": "apiKey",
         "in": "header",
@@ -2683,7 +2702,7 @@
               "type": "integer",
               "default": 15,
               "minimum": 1,
-              "maximum": 100
+              "maximum": 50
             }
           }
         ],
@@ -3663,6 +3682,21 @@
               "schema": {
                 "type": "object"
               }
+            },
+            "application/xml": {
+              "schema": {
+                "type": "string"
+              }
+            },
+            "text/csv": {
+              "schema": {
+                "type": "string"
+              }
+            },
+            "application/geo+json": {
+              "schema": {
+                "type": "object"
+              }
             }
           }
         }
@@ -4192,6 +4226,21 @@
               "schema": {
                 "type": "object"
               }
+            },
+            "application/xml": {
+              "schema": {
+                "type": "string"
+              }
+            },
+            "text/csv": {
+              "schema": {
+                "type": "string"
+              }
+            },
+            "application/geo+json": {
+              "schema": {
+                "type": "object"
+              }
             }
           }
         }
@@ -4247,6 +4296,21 @@
               }
             },
             "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            },
+            "application/xml": {
+              "schema": {
+                "type": "string"
+              }
+            },
+            "text/csv": {
+              "schema": {
+                "type": "string"
+              }
+            },
+            "application/geo+json": {
               "schema": {
                 "type": "object"
               }
@@ -4875,6 +4939,14 @@
                   "contentEncoding": "base64",
                   "contentMediaType": "application/json"
                 }
+              },
+              "Payment-Receipt": {
+                "description": "Base64url MPP receipt when paid via Tempo MPP. Absent with x402 or Pro access.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
               }
             }
           },
@@ -4905,6 +4977,12 @@
                   "contentEncoding": "base64",
                   "contentMediaType": "application/json"
                 }
+              },
+              "WWW-Authenticate": {
+                "description": "MPP Payment challenge (Tempo Mainnet USDC.e charge intent) when MPP is enabled.",
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -4929,7 +5007,7 @@
             }
           }
         },
-        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key or an authorized x402 v2 client on Base or Solana. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. The limit counts recent ownership filings. A filing may contain zero or many transactions. The transaction filter affects the trade list. Cluster totals use the full filing sample and include private P/S transactions. Omit unused filters. Name, date and cursor filters are unsupported.",
+        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. The limit counts recent ownership filings. A filing may contain zero or many transactions. The transaction filter affects the trade list. Cluster totals use the full filing sample and include private P/S transactions. Omit unused filters. Name, date and cursor filters are unsupported.",
         "parameters": [
           {
             "name": "ticker",
@@ -4983,8 +5061,22 @@
           {
             "PaymentSignature": []
           },
+          {
+            "PaymentAuth": []
+          },
           {}
         ],
+        "x-payment-info": {
+          "offers": [
+            {
+              "method": "tempo",
+              "intent": "charge",
+              "amount": "20000",
+              "currency": "0x20C000000000000000000000b9537d11c60E8b50",
+              "description": "SEC annual facts, ownership filings, 8-K events and federal award matches"
+            }
+          ]
+        },
         "externalDocs": {
           "url": "https://eurocompliancestudio.com/benchmarks",
           "description": "Try SEC research, download a source-linked CSV and preview unsigned quotes"
@@ -5008,6 +5100,14 @@
             "headers": {
               "PAYMENT-RESPONSE": {
                 "description": "Settlement receipt when paid via x402. Absent with Pro access.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
+              },
+              "Payment-Receipt": {
+                "description": "Base64url MPP receipt when paid via Tempo MPP. Absent with x402 or Pro access.",
                 "schema": {
                   "type": "string",
                   "contentEncoding": "base64",
@@ -5043,6 +5143,12 @@
                   "contentEncoding": "base64",
                   "contentMediaType": "application/json"
                 }
+              },
+              "WWW-Authenticate": {
+                "description": "MPP Payment challenge (Tempo Mainnet USDC.e charge intent) when MPP is enabled.",
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -5067,7 +5173,7 @@
             }
           }
         },
-        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key or an authorized x402 v2 client on Base or Solana. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. The limit counts recent ownership filings. A filing may contain zero or many transactions. The transaction filter affects the trade list. Cluster totals use the full filing sample and include private P/S transactions. Omit unused filters. Name, date and cursor filters are unsupported.",
+        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. The limit counts recent ownership filings. A filing may contain zero or many transactions. The transaction filter affects the trade list. Cluster totals use the full filing sample and include private P/S transactions. Omit unused filters. Name, date and cursor filters are unsupported.",
         "parameters": [
           {
             "name": "ticker",
@@ -5121,8 +5227,22 @@
           {
             "PaymentSignature": []
           },
+          {
+            "PaymentAuth": []
+          },
           {}
         ],
+        "x-payment-info": {
+          "offers": [
+            {
+              "method": "tempo",
+              "intent": "charge",
+              "amount": "20000",
+              "currency": "0x20C000000000000000000000b9537d11c60E8b50",
+              "description": "SEC ownership filings, transaction rows and cluster totals"
+            }
+          ]
+        },
         "externalDocs": {
           "url": "https://eurocompliancestudio.com/benchmarks",
           "description": "Try SEC research, download a source-linked CSV and preview unsigned quotes"
@@ -5146,6 +5266,14 @@
             "headers": {
               "PAYMENT-RESPONSE": {
                 "description": "Settlement receipt when paid via x402. Absent with Pro access.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
+              },
+              "Payment-Receipt": {
+                "description": "Base64url MPP receipt when paid via Tempo MPP. Absent with x402 or Pro access.",
                 "schema": {
                   "type": "string",
                   "contentEncoding": "base64",
@@ -5180,6 +5308,12 @@
                   "type": "string",
                   "contentEncoding": "base64",
                   "contentMediaType": "application/json"
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "MPP Payment challenge (Tempo Mainnet USDC.e charge intent) when MPP is enabled.",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -5239,9 +5373,23 @@
           {
             "PaymentSignature": []
           },
+          {
+            "PaymentAuth": []
+          },
           {}
         ],
-        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key or an authorized x402 v2 client on Base or Solana. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. Use only one of slug and market_id."
+        "x-payment-info": {
+          "offers": [
+            {
+              "method": "tempo",
+              "intent": "charge",
+              "amount": "15000",
+              "currency": "0x20C000000000000000000000b9537d11c60E8b50",
+              "description": "Polymarket depth, slippage estimates and indicative Kalshi comparison"
+            }
+          ]
+        },
+        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. Use only one of slug and market_id."
       }
     },
     "/v1/x402/token-verdict": {
@@ -5261,6 +5409,14 @@
             "headers": {
               "PAYMENT-RESPONSE": {
                 "description": "Settlement receipt when paid via x402. Absent with Pro access.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
+              },
+              "Payment-Receipt": {
+                "description": "Base64url MPP receipt when paid via Tempo MPP. Absent with x402 or Pro access.",
                 "schema": {
                   "type": "string",
                   "contentEncoding": "base64",
@@ -5295,6 +5451,12 @@
                   "type": "string",
                   "contentEncoding": "base64",
                   "contentMediaType": "application/json"
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "MPP Payment challenge (Tempo Mainnet USDC.e charge intent) when MPP is enabled.",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -5356,9 +5518,23 @@
           {
             "PaymentSignature": []
           },
+          {
+            "PaymentAuth": []
+          },
           {}
         ],
-        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key or an authorized x402 v2 client on Base or Solana. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. Check source_status for each provider. Incomplete contract, fee or required chain evidence prevents a CLEAR label. Token coverage failures do not settle."
+        "x-payment-info": {
+          "offers": [
+            {
+              "method": "tempo",
+              "intent": "charge",
+              "amount": "20000",
+              "currency": "0x20C000000000000000000000b9537d11c60E8b50",
+              "description": "Token risk and liquidity observations on supported chains"
+            }
+          ]
+        },
+        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. Check source_status for each provider. Incomplete contract, fee or required chain evidence prevents a CLEAR label. Token coverage failures do not settle."
       }
     },
     "/v1/x402/company-compliance-dd": {
@@ -5378,6 +5554,14 @@
             "headers": {
               "PAYMENT-RESPONSE": {
                 "description": "Settlement receipt when paid via x402. Absent with Pro access.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
+              },
+              "Payment-Receipt": {
+                "description": "Base64url MPP receipt when paid via Tempo MPP. Absent with x402 or Pro access.",
                 "schema": {
                   "type": "string",
                   "contentEncoding": "base64",
@@ -5412,6 +5596,12 @@
                   "type": "string",
                   "contentEncoding": "base64",
                   "contentMediaType": "application/json"
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "MPP Payment challenge (Tempo Mainnet USDC.e charge intent) when MPP is enabled.",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -5497,9 +5687,23 @@
           {
             "PaymentSignature": []
           },
+          {
+            "PaymentAuth": []
+          },
           {}
         ],
-        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key or an authorized x402 v2 client on Base or Solana. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. Supply q, url or vat_number. FR is the registry default only. For VIES, use an issuer-prefixed VAT number or both vat_country and vat_number."
+        "x-payment-info": {
+          "offers": [
+            {
+              "method": "tempo",
+              "intent": "charge",
+              "amount": "50000",
+              "currency": "0x20C000000000000000000000b9537d11c60E8b50",
+              "description": "Company or VAT lookup with optional website checks"
+            }
+          ]
+        },
+        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. Supply q, url or vat_number. FR is the registry default only. For VIES, use an issuer-prefixed VAT number or both vat_country and vat_number."
       }
     },
     "/v1/x402/web-extract": {
@@ -5519,6 +5723,14 @@
             "headers": {
               "PAYMENT-RESPONSE": {
                 "description": "Settlement receipt when paid via x402. Absent with Pro access.",
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "contentMediaType": "application/json"
+                }
+              },
+              "Payment-Receipt": {
+                "description": "Base64url MPP receipt when paid via Tempo MPP. Absent with x402 or Pro access.",
                 "schema": {
                   "type": "string",
                   "contentEncoding": "base64",
@@ -5553,6 +5765,12 @@
                   "type": "string",
                   "contentEncoding": "base64",
                   "contentMediaType": "application/json"
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "MPP Payment challenge (Tempo Mainnet USDC.e charge intent) when MPP is enabled.",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -5609,9 +5827,23 @@
           {
             "PaymentSignature": []
           },
+          {
+            "PaymentAuth": []
+          },
           {}
         ],
-        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key or an authorized x402 v2 client on Base or Solana. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying."
+        "x-payment-info": {
+          "offers": [
+            {
+              "method": "tempo",
+              "intent": "charge",
+              "amount": "15000",
+              "currency": "0x20C000000000000000000000b9537d11c60E8b50",
+              "description": "Extract Markdown and metadata from a public website"
+            }
+          ]
+        },
+        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying."
       }
     },
     "/v1/demo/equity-dd": {
@@ -5945,6 +6177,18 @@
                 "NO",
                 "BR",
                 "GLOBAL"
+              ]
+            }
+          },
+          {
+            "name": "url",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "https://eurocompliancestudio.com",
+                "https://example.com",
+                "https://mistral.ai"
               ]
             }
           }

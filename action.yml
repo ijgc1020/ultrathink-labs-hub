@@ -1,0 +1,41 @@
+name: 'Ultrathink AI-Search GEO & EU Compliance Preflight'
+description: 'Zero-dependency Shift-Left CI audit for AI-Search GEO (/llms.txt, Google UCP, AI crawlers) and EU website compliance (BFSG/DSGVO/DMARC/SPF).'
+author: 'Ultrathink Labs'
+branding:
+  icon: 'shield'
+  color: 'blue'
+inputs:
+  domain:
+    description: 'Public domain or HTTPS website URL to audit (e.g. eurocompliancestudio.com). Only the origin is sent; omit credentials.'
+    required: true
+  compare-against:
+    description: 'Optional public competitor domain or HTTPS URL for a head-to-head Studio comparison link (e.g. amazon.com).'
+    required: false
+    default: ''
+  min-geo-score:
+    description: 'Optional numeric GEO/UCP score threshold (0-100). Default 0 is advisory; CI fails only when min-geo-score > 0 and score is below threshold.'
+    required: false
+    default: '0'
+outputs:
+  geo_score:
+    description: 'Measured 0-100 AI-Search GEO / Google UCP readiness score (blank if partial/unavailable).'
+    value: ${{ steps.preflight.outputs.geo_score }}
+  has_llms_txt:
+    description: 'Whether a valid /llms.txt file was detected (true, false, or unknown).'
+    value: ${{ steps.preflight.outputs.has_llms_txt }}
+  has_ucp:
+    description: 'Whether a valid /.well-known/ucp manifest was detected (true, false, or unknown).'
+    value: ${{ steps.preflight.outputs.has_ucp }}
+  ai_crawlers_allowed:
+    description: 'Whether major AI crawlers are allowed in robots.txt (true, false, or unknown).'
+    value: ${{ steps.preflight.outputs.ai_crawlers_allowed }}
+runs:
+  using: 'composite'
+  steps:
+    - id: preflight
+      shell: bash
+      env:
+        INPUT_DOMAIN: ${{ inputs.domain }}
+        INPUT_COMPARE_AGAINST: ${{ inputs.compare-against }}
+        INPUT_MIN_GEO_SCORE: ${{ inputs.min-geo-score }}
+      run: node "${{ github.action_path }}/scripts/geo_preflight_action.mjs"
