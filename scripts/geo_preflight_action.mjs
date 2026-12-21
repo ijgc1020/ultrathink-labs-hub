@@ -11,7 +11,7 @@ export const STUDIO_BASE = 'https://eurocompliancestudio.com';
 
 const DEFAULT_TIMEOUT_MS = 25_000;
 const MAX_RESPONSE_BYTES = 256 * 1024;
-const RESERVED_SUFFIX_RE = /(?:^|\.)(?:local|localhost|internal|lan|test|invalid|example|home\.arpa|localtest\.me|nip\.io|sslip\.io|xip\.io|metadata\.goog)$/i;
+const RESERVED_SUFFIX_RE = /(?:^|\.)(?:local|localhost|internal|lan|test|invalid|example|home\.arpa|localtest\.me|lvh\.me|vcap\.me|nip\.io|sslip\.io|xip\.io|metadata\.goog)$/i;
 const KNOWN_AI_BOTS = new Set([
   'gptbot',
   'claudebot',

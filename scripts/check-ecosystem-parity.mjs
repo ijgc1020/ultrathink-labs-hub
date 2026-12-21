@@ -26,15 +26,19 @@ check(compDemoParams.some((p) => p.name === 'url'), '/v1/demo/company-compliance
 const fundProps = Object.keys(oa.components?.schemas?.SecResult?.properties?.fundamentals?.properties || {}).sort();
 check(fundProps.length === 24, `Expected 24 EquityFundamentals fields in OpenAPI, got ${fundProps.length}`);
 
-// 2. Validate Hub Postman collection & n8n templates reference real OpenAPI paths
-const postmanPath = join(hubRoot, 'postman', 'ultrathink_api_gateway.postman_collection.json');
+// 2. Validate Hub Postman collection & n8n templates reference real OpenAPI paths (non-vacuous!)
+const postmanPath = join(hubRoot, 'postman_collection.json');
+check(existsSync(postmanPath), `Missing Postman collection at ${postmanPath}`);
 if (existsSync(postmanPath)) {
   const pm = readFileSync(postmanPath, 'utf8');
+  let checkedPaths = 0;
   for (const m of pm.matchAll(/\/v1\/[a-z0-9/_-]+/gi)) {
     const p = m[0].replace(/\/+$/, '');
     if (p === '/v1/x402/catalog') continue;
+    checkedPaths++;
     check(oaPaths.has(p), `Postman references unknown path: ${p}`);
   }
+  check(checkedPaths >= 10, `Postman parity check saw too few /v1/ paths (${checkedPaths})`);
 }
 
 // 3. Cross-repo parity checks when sibling repos exist locally in deploy_repos/

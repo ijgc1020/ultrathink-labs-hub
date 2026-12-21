@@ -2470,9 +2470,8 @@
         "description": "Base64 x402 v2 authorization for a reviewed quote. Omit when requesting a quote."
       },
       "PaymentAuth": {
-        "type": "apiKey",
-        "in": "header",
-        "name": "Authorization",
+        "type": "http",
+        "scheme": "payment",
         "description": "MPP Payment credential (Authorization: Payment <base64url>) for Tempo Mainnet USDC.e."
       },
       "ApiKeyAuth": {
@@ -4653,15 +4652,15 @@
                     "anyOf": [
                       {
                         "type": "number",
-                        "minimum": 0
+                        "minimum": 0,
+                        "maximum": 30
                       },
                       {
                         "type": "string",
                         "pattern": "^[0-9]+([.][0-9]{1,2})?$"
                       }
                     ],
-                    "description": "VAT percentage rate (0-30).",
-                    "maximum": 30
+                    "description": "VAT percentage rate (0-30)."
                   },
                   "items": {
                     "type": "array",
@@ -4944,8 +4943,7 @@
                 "description": "Base64url MPP receipt when paid via Tempo MPP. Absent with x402 or Pro access.",
                 "schema": {
                   "type": "string",
-                  "contentEncoding": "base64",
-                  "contentMediaType": "application/json"
+                  "contentEncoding": "base64url"
                 }
               }
             }
@@ -5067,6 +5065,23 @@
           {}
         ],
         "x-payment-info": {
+          "price": {
+            "mode": "fixed",
+            "currency": "USD",
+            "amount": "0.020"
+          },
+          "protocols": [
+            {
+              "mpp": {
+                "method": "tempo",
+                "intent": "charge",
+                "currency": "USD"
+              }
+            },
+            {
+              "x402": {}
+            }
+          ],
           "offers": [
             {
               "method": "tempo",
@@ -5110,8 +5125,7 @@
                 "description": "Base64url MPP receipt when paid via Tempo MPP. Absent with x402 or Pro access.",
                 "schema": {
                   "type": "string",
-                  "contentEncoding": "base64",
-                  "contentMediaType": "application/json"
+                  "contentEncoding": "base64url"
                 }
               }
             }
@@ -5233,6 +5247,23 @@
           {}
         ],
         "x-payment-info": {
+          "price": {
+            "mode": "fixed",
+            "currency": "USD",
+            "amount": "0.020"
+          },
+          "protocols": [
+            {
+              "mpp": {
+                "method": "tempo",
+                "intent": "charge",
+                "currency": "USD"
+              }
+            },
+            {
+              "x402": {}
+            }
+          ],
           "offers": [
             {
               "method": "tempo",
@@ -5276,8 +5307,7 @@
                 "description": "Base64url MPP receipt when paid via Tempo MPP. Absent with x402 or Pro access.",
                 "schema": {
                   "type": "string",
-                  "contentEncoding": "base64",
-                  "contentMediaType": "application/json"
+                  "contentEncoding": "base64url"
                 }
               }
             }
@@ -5379,6 +5409,23 @@
           {}
         ],
         "x-payment-info": {
+          "price": {
+            "mode": "fixed",
+            "currency": "USD",
+            "amount": "0.015"
+          },
+          "protocols": [
+            {
+              "mpp": {
+                "method": "tempo",
+                "intent": "charge",
+                "currency": "USD"
+              }
+            },
+            {
+              "x402": {}
+            }
+          ],
           "offers": [
             {
               "method": "tempo",
@@ -5419,8 +5466,7 @@
                 "description": "Base64url MPP receipt when paid via Tempo MPP. Absent with x402 or Pro access.",
                 "schema": {
                   "type": "string",
-                  "contentEncoding": "base64",
-                  "contentMediaType": "application/json"
+                  "contentEncoding": "base64url"
                 }
               }
             }
@@ -5524,6 +5570,23 @@
           {}
         ],
         "x-payment-info": {
+          "price": {
+            "mode": "fixed",
+            "currency": "USD",
+            "amount": "0.020"
+          },
+          "protocols": [
+            {
+              "mpp": {
+                "method": "tempo",
+                "intent": "charge",
+                "currency": "USD"
+              }
+            },
+            {
+              "x402": {}
+            }
+          ],
           "offers": [
             {
               "method": "tempo",
@@ -5564,8 +5627,7 @@
                 "description": "Base64url MPP receipt when paid via Tempo MPP. Absent with x402 or Pro access.",
                 "schema": {
                   "type": "string",
-                  "contentEncoding": "base64",
-                  "contentMediaType": "application/json"
+                  "contentEncoding": "base64url"
                 }
               }
             }
@@ -5693,6 +5755,23 @@
           {}
         ],
         "x-payment-info": {
+          "price": {
+            "mode": "fixed",
+            "currency": "USD",
+            "amount": "0.050"
+          },
+          "protocols": [
+            {
+              "mpp": {
+                "method": "tempo",
+                "intent": "charge",
+                "currency": "USD"
+              }
+            },
+            {
+              "x402": {}
+            }
+          ],
           "offers": [
             {
               "method": "tempo",
@@ -5733,8 +5812,7 @@
                 "description": "Base64url MPP receipt when paid via Tempo MPP. Absent with x402 or Pro access.",
                 "schema": {
                   "type": "string",
-                  "contentEncoding": "base64",
-                  "contentMediaType": "application/json"
+                  "contentEncoding": "base64url"
                 }
               }
             }
@@ -5833,6 +5911,23 @@
           {}
         ],
         "x-payment-info": {
+          "price": {
+            "mode": "fixed",
+            "currency": "USD",
+            "amount": "0.015"
+          },
+          "protocols": [
+            {
+              "mpp": {
+                "method": "tempo",
+                "intent": "charge",
+                "currency": "USD"
+              }
+            },
+            {
+              "x402": {}
+            }
+          ],
           "offers": [
             {
               "method": "tempo",
