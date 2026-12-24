@@ -11,7 +11,7 @@ export const STUDIO_BASE = 'https://eurocompliancestudio.com';
 
 const DEFAULT_TIMEOUT_MS = 25_000;
 const MAX_RESPONSE_BYTES = 256 * 1024;
-const RESERVED_SUFFIX_RE = /(?:^|\.)(?:local|localhost|internal|lan|test|invalid|example|home\.arpa|localtest\.me|lvh\.me|vcap\.me|nip\.io|sslip\.io|xip\.io|metadata\.goog)$/i;
+const RESERVED_SUFFIX_RE = /(?:^|\.)(?:local|localhost|internal|lan|test|invalid|example|arpa|localtest\.me|lvh\.me|vcap\.me|nip\.io|sslip\.io|xip\.io|metadata\.goog)$/i;
 const KNOWN_AI_BOTS = new Set([
   'gptbot',
   'claudebot',
@@ -111,10 +111,12 @@ export async function fetchJsonBounded(url, { fetchImpl = globalThis.fetch, time
     throw new PreflightError('Could not reach api.eurocompliancestudio.com. Retry the preflight.');
   }
   if (response.status !== 200) {
+    response.body?.cancel?.().catch?.(() => {});
     throw new PreflightError(`Gateway returned HTTP ${response.status} for ${new URL(url).pathname}.`);
   }
   const contentType = response.headers?.get?.('content-type') || '';
   if (contentType && !/^application\/json(?:;|$)/i.test(contentType)) {
+    response.body?.cancel?.().catch?.(() => {});
     throw new PreflightError('Gateway returned a non-JSON response.');
   }
   const raw = await readBoundedText(response);

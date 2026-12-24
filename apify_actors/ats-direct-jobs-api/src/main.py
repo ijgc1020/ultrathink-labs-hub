@@ -54,6 +54,9 @@ def get_json(url: str, timeout: int = 12, limit: int = 10_000_000) -> Any:
     for attempt in range(2):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:  # nosec B310
+                final_url = r.geturl() if hasattr(r, "geturl") else url
+                if isinstance(final_url, str) and final_url:
+                    _assert_https(final_url)
                 raw = r.read(limit + 1)
                 if len(raw) > limit:
                     raise ValueError("ATS response exceeded safe byte limit.")
@@ -61,7 +64,9 @@ def get_json(url: str, timeout: int = 12, limit: int = 10_000_000) -> Any:
                     raw = _gunzip_bounded(raw, limit)
                 return json.loads(raw.decode("utf-8"))
         except urllib.error.HTTPError as exc:
-            if attempt == 0 and exc.code in (429, 500, 502, 503, 504):
+            code = exc.code
+            exc.close()
+            if attempt == 0 and code in (429, 500, 502, 503, 504):
                 time.sleep(0.4)
                 continue
             raise

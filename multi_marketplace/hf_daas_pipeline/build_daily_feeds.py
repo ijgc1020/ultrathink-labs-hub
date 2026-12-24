@@ -103,7 +103,8 @@ FEEDS: list[dict[str, Any]] = [
 def load_actor_module(actor_slug: str):
     src = ACTORS_DIR / actor_slug / "src" / "main.py"
     spec = importlib.util.spec_from_file_location(f"hf_engine_{actor_slug.replace('-', '_')}", src)
-    assert spec and spec.loader, f"Failed to load {src}"
+    if not spec or not spec.loader:
+        raise ImportError(f"Failed to load {src}")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -114,7 +115,7 @@ def normalize_for_parquet(rows: list[dict[str, Any]]) -> pd.DataFrame:
     for row in rows:
         flat: dict[str, Any] = {}
         for k, v in row.items():
-            if isinstance(v, (dict, list)):
+            if isinstance(v, dict | list):
                 flat[k] = json.dumps(v, ensure_ascii=False, allow_nan=False)
             else:
                 flat[k] = v
@@ -270,9 +271,10 @@ def build_benchmark(source: Path, output: Path) -> dict[str, Any]:
         for row in rows:
             fh.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
     schema = "\n".join(f"| `{field.name}` | `{field.type}` |" for field in table.schema)
+    bench_year = str(measured or "2026")[:4]
     card = f"""---
 license: cc-by-4.0
-pretty_name: "2026 UCP, A2A and llms.txt benchmark for 100 brands"
+pretty_name: "{bench_year} UCP, A2A and llms.txt benchmark for 100 brands"
 task_categories:
   - tabular-classification
   - text-classification

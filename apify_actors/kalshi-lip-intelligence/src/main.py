@@ -91,11 +91,16 @@ def request_text(url, payload=None, timeout=15, agent="UltrathinkLabs/1.1", limi
     for attempt in range(2):
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310
+                final_url = response.geturl() if hasattr(response, "geturl") else url
+                if isinstance(final_url, str) and final_url:
+                    _assert_https(final_url)
                 raw = _read_bounded_bytes(response, limit)
             return raw.decode("utf-8-sig")
         except urllib.error.HTTPError as exc:
-            if attempt == 0 and exc.code in (429, 500, 502, 503, 504):
-                ra = exc.headers.get("Retry-After") if exc.headers else None
+            code = exc.code
+            ra = exc.headers.get("Retry-After") if exc.headers else None
+            exc.close()
+            if attempt == 0 and code in (429, 500, 502, 503, 504):
                 try:
                     delay = min(3.0, max(0.2, float(ra))) if ra else 0.5
                 except ValueError:

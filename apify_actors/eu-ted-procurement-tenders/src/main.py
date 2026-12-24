@@ -71,6 +71,9 @@ def _fetch(req, limit: int = 8_000_000):
     for attempt in range(2):
         try:
             with urllib.request.urlopen(req, timeout=20) as response:  # nosec B310
+                final_url = response.geturl() if hasattr(response, "geturl") else req.full_url
+                if isinstance(final_url, str) and final_url:
+                    _assert_https(final_url)
                 raw = response.read(limit + 1)
                 if len(raw) > limit:
                     raise ValueError("Portal response exceeded safe size limit.")
@@ -78,7 +81,9 @@ def _fetch(req, limit: int = 8_000_000):
                     raw = _gunzip_bounded(raw, limit)
                 return json.loads(raw.decode('utf8'))
         except urllib.error.HTTPError as exc:
-            if attempt == 0 and exc.code in (429, 500, 502, 503, 504):
+            code = exc.code
+            exc.close()
+            if attempt == 0 and code in (429, 500, 502, 503, 504):
                 time.sleep(0.5)
                 continue
             raise
