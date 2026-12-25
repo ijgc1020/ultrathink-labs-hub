@@ -121,19 +121,24 @@ jobs:
                           time.sleep(3)
               return repo_id, is_live, False, last_exc
 
-          uploaded, live_uploaded, failed = 0, 0, 0
+          uploaded, live_uploaded, benchmark_uploaded, failed = 0, 0, 0, 0
           with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, max(1, len(passed)))) as pool:
               for repo_id, is_live, ok, exc in pool.map(_upload, passed):
                   if ok:
                       uploaded += 1
                       if is_live:
                           live_uploaded += 1
+                      else:
+                          benchmark_uploaded += 1
                       print("UPLOADED & VERIFIED:", repo_id)
                   else:
                       failed += 1
                       print(f"::warning::Failed uploading/verifying {repo_id}: {exc}")
 
-          print(f"Summary: uploaded={uploaded}, live_uploaded={live_uploaded}, failed={failed}")
+          print(f"Summary: uploaded={uploaded}, live_uploaded={live_uploaded}, benchmark_uploaded={benchmark_uploaded}, failed={failed}")
+          if benchmark_uploaded < 1:
+              print("::error::Deterministic benchmark dataset was not uploaded & verified.")
+              sys.exit(1)
           if live_uploaded < MIN_LIVE_DATASETS:
               print(f"::error::Uploaded & verified only {live_uploaded} live datasets (minimum required: {MIN_LIVE_DATASETS}).")
               sys.exit(1)

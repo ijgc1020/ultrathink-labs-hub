@@ -53,10 +53,11 @@ class _BlockedUrlError(ValueError):
 _BLOCKED_HOST_SUFFIXES = (
     ".localhost", ".local", ".internal", ".lan", ".arpa", ".metadata.goog",
     ".nip.io", ".sslip.io", ".xip.io", ".localtest.me", ".lvh.me", ".vcap.me",
+    ".traefik.me", ".localho.st",
 )
 _BLOCKED_HOSTS = frozenset({
     "localhost", "metadata.google.internal", "metadata.goog",
-    "localtest.me", "lvh.me", "vcap.me",
+    "localtest.me", "lvh.me", "vcap.me", "traefik.me", "localho.st",
 })
 _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
 
@@ -147,6 +148,9 @@ def get_json(url: str, timeout: int = 12, limit: int = 10_000_000) -> Any:
                 resp_headers = getattr(r, "headers", None) or {}
                 if status != 200 or resp_headers.get("Content-Range"):
                     raise ValueError(f"ATS returned unexpected or partial response (status={status}).")
+                cl_hdr = str(resp_headers.get("Content-Length", "") or "").strip()
+                if cl_hdr.isascii() and cl_hdr.isdigit() and int(cl_hdr) > limit:
+                    raise ValueError("ATS response exceeded safe byte limit.")
                 raw = r.read(limit + 1)
                 if len(raw) > limit:
                     raise ValueError("ATS response exceeded safe byte limit.")

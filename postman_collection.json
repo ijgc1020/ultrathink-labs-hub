@@ -12,11 +12,15 @@
     {
       "key": "ULTRATHINK_API_KEY",
       "value": ""
+    },
+    {
+      "key": "POLAR_LICENSE_KEY",
+      "value": ""
     }
   ],
   "item": [
     {
-      "name": "Verify Pro API Key Entitlement",
+      "name": "Verify Pro API Key or Polar License Entitlement",
       "request": {
         "method": "GET",
         "header": [
@@ -24,19 +28,30 @@
             "key": "X-API-Key",
             "value": "{{ULTRATHINK_API_KEY}}",
             "disabled": true
+          },
+          {
+            "key": "X-Polar-License-Key",
+            "value": "{{POLAR_LICENSE_KEY}}",
+            "disabled": true
           }
         ],
         "url": {
-          "raw": "{{BASE_URL}}/v1/auth-check",
+          "raw": "{{BASE_URL}}/v1/auth-check?strict=1",
           "host": [
             "{{BASE_URL}}"
           ],
           "path": [
             "v1",
             "auth-check"
+          ],
+          "query": [
+            {
+              "key": "strict",
+              "value": "1"
+            }
           ]
         },
-        "description": "Use public or synthetic example inputs. Review the returned data and any per-item issues."
+        "description": "Use strict=1 to return HTTP 401 on invalid keys, HTTP 503 on transient Polar outages, and HTTP 200 { valid: true } on valid Pro API keys or Polar license keys."
       }
     },
     {

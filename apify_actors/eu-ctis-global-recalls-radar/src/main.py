@@ -27,10 +27,11 @@ class _BlockedUrlError(ValueError):
 _BLOCKED_HOST_SUFFIXES = (
     ".localhost", ".local", ".internal", ".lan", ".arpa", ".metadata.goog",
     ".nip.io", ".sslip.io", ".xip.io", ".localtest.me", ".lvh.me", ".vcap.me",
+    ".traefik.me", ".localho.st",
 )
 _BLOCKED_HOSTS = frozenset({
     "localhost", "metadata.google.internal", "metadata.goog",
-    "localtest.me", "lvh.me", "vcap.me",
+    "localtest.me", "lvh.me", "vcap.me", "traefik.me", "localho.st",
 })
 _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
 
@@ -156,6 +157,9 @@ def _get(url: str, body: dict[str, Any] | None = None, as_text: bool = False) ->
             resp_headers = getattr(resp, "headers", None) or {}
             if status != 200 or resp_headers.get("Content-Range"):
                 raise ValueError("Incomplete source response.")
+            cl_hdr = str(resp_headers.get("Content-Length", "") or "").strip()
+            if cl_hdr.isascii() and cl_hdr.isdigit() and int(cl_hdr) > 8_000_000:
+                raise ValueError("Source response exceeds 8 MB.")
             raw = resp.read(8_000_001)
             if len(raw) > 8_000_000:
                 raise ValueError("Source response exceeds 8 MB.")

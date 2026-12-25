@@ -197,6 +197,8 @@ class RecallCases(Offline):
             'https://localtest.me/',
             'https://app.lvh.me/',
             'https://x.vcap.me/',
+            'https://127.0.0.1.traefik.me/',
+            'https://app.localho.st/',
             'https://example.com:8443/internal',
             'https://evil.example/steal',
             'https://127.0.0.1.traefik.me/',
@@ -310,6 +312,110 @@ class RecallCases(Offline):
                 ):
                     with self.assertRaises((ValueError, RuntimeError)):
                         invoke(mod, start_url)
+
+    def test_all_actors_gunzip_bounded_enforces_limit_member_cap_and_eof(self):
+        actor_specs = [
+            ('ats-direct-jobs-api', ValueError, ValueError, ValueError),
+            ('biotech-fda-catalyst-radar', 'SourceError', 'SourceError', 'SourceError'),
+            ('defi-liquidation-radar', RuntimeError, ValueError, RuntimeError),
+            ('eu-ctis-global-recalls-radar', ValueError, ValueError, ValueError),
+            ('eu-latam-kyb-company-registry', 'SourceError', 'SourceError', 'SourceError'),
+            ('openfda-drug-device-recalls', 'SourceError', 'SourceError', 'SourceError'),
+            ('taiwan-semiconductor-monthly-revenue', RuntimeError, ValueError, RuntimeError),
+            ('eu-ted-procurement-tenders', ValueError, ValueError, ValueError),
+            ('kalshi-lip-intelligence', RuntimeError, ValueError, RuntimeError),
+        ]
+        discovered = sorted(p.parent.parent.name for p in ACTORS.glob('*/src/main.py'))
+        self.assertEqual(discovered, sorted(slug for slug, *_ in actor_specs))
+
+        bomb_10mb = gzip.compress(b'\x00' * (10 * 1024 * 1024))
+        self.assertLess(len(bomb_10mb), 20_000)
+        exact_limit = gzip.compress(b'A' * 1024)
+        over_by_one = gzip.compress(b'A' * 1025)
+        members_64 = gzip.compress(b'') * 64
+        members_65 = gzip.compress(b'') * 65
+        truncated = gzip.compress(b'{"ok":true}')[:-6]
+        part1 = b'{"member":1,"ok":true}\n'
+        part2 = b'{"member":2,"ok":true}\n'
+        multi_member = gzip.compress(part1) + gzip.compress(part2)
+
+        def resolve_exc(mod, spec):
+            return getattr(mod, spec) if isinstance(spec, str) else spec
+
+        for slug, bomb_spec, member_spec, trunc_spec in actor_specs:
+            mod = load(slug)
+            gunzip = mod._gunzip_bounded
+            bomb_exc = resolve_exc(mod, bomb_spec)
+            member_exc = resolve_exc(mod, member_spec)
+            trunc_exc = resolve_exc(mod, trunc_spec)
+
+            with self.subTest(actor=slug, case='10mb-gzip-bomb'):
+                with self.assertRaisesRegex(bomb_exc, r'(?i)exceed'):
+                    gunzip(bomb_10mb, 1024)
+            with self.subTest(actor=slug, case='limit-boundary'):
+                self.assertEqual(gunzip(exact_limit, 1024), b'A' * 1024)
+                with self.assertRaisesRegex(bomb_exc, r'(?i)exceed'):
+                    gunzip(over_by_one, 1024)
+            with self.subTest(actor=slug, case='65-gzip-members'):
+                self.assertEqual(gunzip(members_64, 1024), b'')
+                with self.assertRaisesRegex(member_exc, r'member limit'):
+                    gunzip(members_65, 1024)
+            with self.subTest(actor=slug, case='truncated-gzip-stream'):
+                with self.assertRaisesRegex(trunc_exc, r'(?i)truncated'):
+                    gunzip(truncated, 1024)
+            with self.subTest(actor=slug, case='valid-multi-member-positive-control'):
+                self.assertEqual(gunzip(multi_member, 1024), part1 + part2)
+
+    def test_all_actors_handle_non_ascii_unicode_digit_content_length(self):
+        import urllib.request
+
+        self.assertTrue('\u00b2'.isdigit())
+        actor_specs = [
+            ('ats-direct-jobs-api', lambda m, u: m.get_json(u), {'ok': True}, ValueError),
+            ('biotech-fda-catalyst-radar', lambda m, u: m._request(u), {'ok': True}, RuntimeError),
+            ('defi-liquidation-radar', lambda m, u: m.request_text(u), '{"ok":true}', RuntimeError),
+            ('eu-ctis-global-recalls-radar', lambda m, u: m._get(u), {'ok': True}, ValueError),
+            ('eu-latam-kyb-company-registry', lambda m, u: m._request(u), {'ok': True}, RuntimeError),
+            ('eu-ted-procurement-tenders', lambda m, u: m._fetch(urllib.request.Request(u)), {'ok': True}, ValueError),
+            ('kalshi-lip-intelligence', lambda m, u: m.request_text(u), '{"ok":true}', RuntimeError),
+            ('openfda-drug-device-recalls', lambda m, u: m._request(u), {'ok': True}, RuntimeError),
+        ]
+
+        def make_resp(url, content_length, body=b'{"ok":true}'):
+            hdrs = Message()
+            hdrs['Content-Length'] = content_length
+            resp = Mock()
+            resp.status = 200
+            resp.getcode = Mock(return_value=200)
+            resp.geturl = Mock(return_value=url)
+            resp.headers = hdrs
+            resp.read.side_effect = io.BytesIO(body).read
+            resp.__enter__ = Mock(return_value=resp)
+            resp.__exit__ = Mock(return_value=False)
+            return resp
+
+        for slug, invoke, expected, limit_exc in actor_specs:
+            mod = load(slug)
+            start_url = f'https://{sorted(mod.ALLOWED_HOSTS)[0]}/api/data'
+            with self.subTest(actor=slug, case='superscript-2-falls-through'):
+                resp = make_resp(start_url, '\u00b2')
+                with patch.object(urllib.request.OpenerDirector, 'open', return_value=resp):
+                    self.assertEqual(invoke(mod, start_url), expected)
+                resp.read.assert_called_once()
+            with self.subTest(actor=slug, case='ascii-oversize-rejected-before-read'):
+                resp = make_resp(start_url, '999999999')
+                with patch.object(urllib.request.OpenerDirector, 'open', return_value=resp):
+                    with self.assertRaises(limit_exc):
+                        invoke(mod, start_url)
+                resp.read.assert_not_called()
+
+        twse = load('taiwan-semiconductor-monthly-revenue')
+        twse_url = f'https://{sorted(twse.ALLOWED_HOSTS)[0]}/api/data'
+        with self.subTest(actor='taiwan-semiconductor-monthly-revenue', case='superscript-2-no-valueerror'):
+            resp = make_resp(twse_url, '\u00b2')
+            with patch.object(urllib.request.OpenerDirector, 'open', return_value=resp):
+                with self.assertRaisesRegex(RuntimeError, 'unexpected response length'):
+                    twse.request_text(twse_url)
 
 
 class RecallBillingCases(Offline):

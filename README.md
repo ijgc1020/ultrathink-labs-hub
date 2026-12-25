@@ -96,12 +96,12 @@ Use this entry with clients that accept a Streamable HTTP server URL. Review the
 }
 ```
 
-For local CLI lookups or desktop clients that require stdio MCP transport, use the standalone [ultrathink-decision-desk@1.7.4](https://www.npmjs.com/package/ultrathink-decision-desk) package via `npx`:
+For local CLI lookups or desktop clients that require stdio MCP transport, use the standalone [ultrathink-decision-desk@1.7.5](https://www.npmjs.com/package/ultrathink-decision-desk) package via `npx`:
 
 ```sh
-npx -y ultrathink-decision-desk@1.7.4 equity NVDA --free --json
-npx -y ultrathink-decision-desk@1.7.4 quote insider-trades NVDA --json
-npx -y ultrathink-decision-desk@1.7.4 compliance Mistral FR --free
+npx -y ultrathink-decision-desk@1.7.5 equity NVDA --free --json
+npx -y ultrathink-decision-desk@1.7.5 quote insider-trades NVDA --json
+npx -y ultrathink-decision-desk@1.7.5 compliance Mistral FR --free
 ```
 
 ```json
@@ -109,7 +109,7 @@ npx -y ultrathink-decision-desk@1.7.4 compliance Mistral FR --free
   "mcpServers": {
     "ultrathink-decision-desk": {
       "command": "npx",
-      "args": ["-y", "ultrathink-decision-desk@1.7.4", "mcp", "--free"]
+      "args": ["-y", "ultrathink-decision-desk@1.7.5", "mcp", "--free"]
     }
   }
 }

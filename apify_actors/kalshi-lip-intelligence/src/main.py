@@ -72,10 +72,13 @@ def _gunzip_bounded(raw, limit):
 
 
 def _read_bounded_bytes(response, limit):
+    resp_headers = getattr(response, "headers", None) or {}
+    cl_hdr = str(resp_headers.get("Content-Length", "") or "").strip()
+    if cl_hdr.isascii() and cl_hdr.isdigit() and int(cl_hdr) > limit:
+        raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")
     raw = response.read(limit + 1)
     if len(raw) > limit:
         raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")
-    resp_headers = getattr(response, "headers", None) or {}
     encoding = str(resp_headers.get("Content-Encoding", "") or "").strip().lower()
     if encoding in ("gzip", "x-gzip"):
         return _gunzip_bounded(raw, limit)
@@ -91,10 +94,11 @@ class _BlockedUrlError(ValueError):
 _BLOCKED_HOST_SUFFIXES = (
     ".localhost", ".local", ".internal", ".lan", ".arpa", ".metadata.goog",
     ".nip.io", ".sslip.io", ".xip.io", ".localtest.me", ".lvh.me", ".vcap.me",
+    ".traefik.me", ".localho.st",
 )
 _BLOCKED_HOSTS = frozenset({
     "localhost", "metadata.google.internal", "metadata.goog",
-    "localtest.me", "lvh.me", "vcap.me",
+    "localtest.me", "lvh.me", "vcap.me", "traefik.me", "localho.st",
 })
 _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
 

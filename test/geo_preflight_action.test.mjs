@@ -283,7 +283,7 @@ test('runs /v1/ucp-audit and /v1/eu-site-compliance sequentially (maxInFlight ==
 });
 
 test('input validation rejects unsafe domains, private hosts, credentials and invalid thresholds', async () => {
-  for (const bad of ['', 'localhost', 'http://example.org', 'user:pass@example.org', 'example.org:8443', 'box.local', '127.0.0.1']) {
+  for (const bad of ['', 'localhost', 'http://example.org', 'user:pass@example.org', 'example.org:8443', 'box.local', '127.0.0.1', '127.0.0.1.traefik.me', 'app.localho.st']) {
     assert.throws(() => normalizeDomain(bad), PreflightError, bad);
   }
   assert.deepEqual(normalizeDomain('WWW.Stripe.COM/docs'), {

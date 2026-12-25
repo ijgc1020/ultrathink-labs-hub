@@ -475,11 +475,19 @@ def main(argv: list[str] | None = None) -> None:
         "benchmark_status": benchmark_info["status"],
         "feeds": receipt,
     }
-    manifest_path.write_text(json.dumps(manifest_payload, indent=2), encoding="utf-8")
+    tmp_manifest = manifest_path.with_name(f".{manifest_path.name}.tmp")
+    tmp_manifest.write_text(json.dumps(manifest_payload, indent=2), encoding="utf-8")
+    os.replace(tmp_manifest, manifest_path)
     print(
         f"SUMMARY: live={live_passed}/{live_total}, benchmark={benchmark_info['status']}, "
         f"total={total_passed}/{len(receipt)} Parquet datasets built & verified -> {manifest_path}"
     )
+    if benchmark_info["status"] != "PASS":
+        print(
+            f"ERROR: Deterministic benchmark dataset failed ({benchmark_info.get('error', 'unknown error')}).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     if not args.allow_partial:
         if total_passed < len(receipt):
             sys.exit(1)

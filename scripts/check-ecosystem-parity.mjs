@@ -39,13 +39,15 @@ const postmanPath = join(hubRoot, 'postman_collection.json');
 check(existsSync(postmanPath), `Missing Postman collection at ${postmanPath}`);
 if (existsSync(postmanPath)) {
   const pm = readFileSync(postmanPath, 'utf8');
-  let checkedPaths = 0;
+  const seenPostmanPaths = new Set();
   for (const m of pm.matchAll(/\/v1\/[a-z0-9/_-]+/gi)) {
     const p = m[0].replace(/\/+$/, '');
-    checkedPaths++;
+    seenPostmanPaths.add(p);
     check(oaPaths.has(p), `Postman references unknown path: ${p}`);
   }
-  check(checkedPaths >= 50, `Postman parity check saw too few /v1/ paths (${checkedPaths})`);
+  check(seenPostmanPaths.size === oaPaths.size, `Postman covers ${seenPostmanPaths.size}/${oaPaths.size} unique OpenAPI paths`);
+  check(pm.includes('X-Polar-License-Key'), 'Postman collection missing X-Polar-License-Key header');
+  check(pm.includes('/v1/auth-check?strict=1'), 'Postman collection missing strict=1 on /v1/auth-check');
 }
 
 // 3. Validate ALL n8n_templates/*.json reference real OpenAPI paths (non-vacuous!)
