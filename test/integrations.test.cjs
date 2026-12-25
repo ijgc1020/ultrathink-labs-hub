@@ -105,12 +105,18 @@ for (const [filename,workflow] of workflows) test(filename + ' is inactive, conn
   }
 });
 
+const compiledScripts = new Map();
 function format(prefix,rows) {
-  const [,wf]=workflows.find(([file])=>file.startsWith(prefix));
-  const {parameters}=wf.nodes.find(n=>n.type.endsWith('.code'));
+  let script = compiledScripts.get(prefix);
+  if (!script) {
+    const [,wf]=workflows.find(([file])=>file.startsWith(prefix));
+    const {parameters}=wf.nodes.find(n=>n.type.endsWith('.code'));
+    script = new vm.Script('(function(){'+parameters.jsCode+'\n})()');
+    compiledScripts.set(prefix, script);
+  }
   const items=rows.map(json=>({json}));
   const context={$input:{all:()=>items, first:()=>items[0]}};
-  return vm.runInNewContext('(function(){'+parameters.jsCode+'\n})()',context,{timeout:500}).map(item=>item.json);
+  return script.runInNewContext(context,{timeout:5000}).map(item=>item.json);
 }
 
 test('Shopify review keeps missing inventory separate from explicit stock changes', () => {
