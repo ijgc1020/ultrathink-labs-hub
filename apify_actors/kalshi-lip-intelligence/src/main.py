@@ -120,7 +120,7 @@ def _assert_https(url: str, allowed_hosts: frozenset[str] | None = None) -> str:
     if port not in (None, 443):
         raise _BlockedUrlError(f"Blocked non-standard HTTPS port: {port}")
     host = (parsed.hostname or "").rstrip(".").lower()
-    if not host or host in _BLOCKED_HOSTS or host.endswith(_BLOCKED_HOST_SUFFIXES):
+    if not host or "%" in host or ".." in host or host in _BLOCKED_HOSTS or host.endswith(_BLOCKED_HOST_SUFFIXES):
         raise _BlockedUrlError(f"Blocked disallowed host: {host!r}")
     try:
         ip = ipaddress.ip_address(host)

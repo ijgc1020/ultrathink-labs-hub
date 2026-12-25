@@ -140,6 +140,7 @@ class RecallCases(Offline):
             'https://[::1]/admin',
             'https://[fc00::1]/internal',
             'https://[fe80::1]/link',
+            'https://[2606:4700::1%25eth0]/zone-id',
             'https://metadata/',
             'https://metadata./',
             'https://intranet/secret',

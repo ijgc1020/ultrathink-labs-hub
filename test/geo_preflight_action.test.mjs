@@ -250,6 +250,13 @@ test('fails closed on missing Content-Type, mismatched domain/origin, and invali
     (err) => err instanceof PreflightError && /HTTP 502/i.test(err.message),
   );
 
+  // Mutant M6 kill: 3xx redirect status (e.g. 302) must fail closed, never pass as valid origin status.
+  const { fetchImpl: redirect302Fetch } = makeMockFetch({ ucpRow: { http_status: 302 } });
+  await assert.rejects(
+    () => runGeoPreflight({ domain: 'eurocompliancestudio.com', fetchImpl: redirect302Fetch }),
+    (err) => err instanceof PreflightError && /HTTP 302/i.test(err.message),
+  );
+
   // HTTP 404 is a valid missing-UCP observation when has_ucp_manifest is false.
   const { fetchImpl: missingUcpOkFetch } = makeMockFetch({
     ucpRow: { http_status: 404, has_ucp_manifest: false, ucp_valid: false, agentic_commerce_score: 40 },
