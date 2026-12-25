@@ -257,23 +257,29 @@ def build_benchmark(source: Path, output: Path) -> dict[str, Any]:
     data = output / "data"
     data.mkdir(parents=True, exist_ok=True)
     parquet = data / "train-00000-of-00001.parquet"
+    tmp_parquet = data / ".train-00000-of-00001.parquet.tmp"
+    jsonl_path = output / "sample.jsonl"
+    tmp_jsonl = output / ".sample.jsonl.tmp"
+    card_path = output / "README.md"
+    tmp_card = output / ".README.md.tmp"
     # Keep nullable integers and flags stable even when every site was measured.
     frame = normalize_for_parquet(rows).astype({
         "score": "Int64", "has_ucp": "boolean", "has_llms_txt": "boolean", "has_a2a": "boolean",
     })
-    frame.to_parquet(parquet, index=False, engine="pyarrow", compression="snappy")
-    table = pq.read_table(parquet)
-    readback = table.to_pylist()
-    for row in readback:
-        for field in ("blocked_ai_bots", "unavailable"):
-            if row[field] is not None:
-                row[field] = json.loads(row[field])
-    if readback != rows:
-        raise ValueError("Benchmark values changed during Parquet export")
-    (output / "sample.jsonl").write_text("\n".join(serialized_rows) + "\n", encoding="utf-8")
-    schema = "\n".join(f"| `{field.name}` | `{field.type}` |" for field in table.schema)
-    bench_year = str(measured or "2026")[:4]
-    card = f"""---
+    try:
+        frame.to_parquet(tmp_parquet, index=False, engine="pyarrow", compression="snappy")
+        table = pq.read_table(tmp_parquet)
+        readback = table.to_pylist()
+        for row in readback:
+            for field in ("blocked_ai_bots", "unavailable"):
+                if row[field] is not None:
+                    row[field] = json.loads(row[field])
+        if readback != rows:
+            raise ValueError("Benchmark values changed during Parquet export")
+        tmp_jsonl.write_text("\n".join(serialized_rows) + "\n", encoding="utf-8")
+        schema = "\n".join(f"| `{field.name}` | `{field.type}` |" for field in table.schema)
+        bench_year = str(measured or "2026")[:4]
+        card = f"""---
 license: cc-by-4.0
 pretty_name: "{bench_year} UCP, A2A and llms.txt benchmark for 100 brands"
 task_categories:
@@ -319,7 +325,14 @@ An empty crawler list means the check found no tracked blocks. A null crawler li
 | --- | --- |
 {schema}
 """
-    (output / "README.md").write_text(card, encoding="utf-8")
+        tmp_card.write_text(card, encoding="utf-8")
+        os.replace(tmp_parquet, parquet)
+        os.replace(tmp_jsonl, jsonl_path)
+        os.replace(tmp_card, card_path)
+    except Exception:
+        for tmp in (tmp_parquet, tmp_jsonl, tmp_card):
+            tmp.unlink(missing_ok=True)
+        raise
     return {
         "dataset_slug": BENCHMARK_SLUG, "actor_slug": "global-ucp-a2a-benchmark", "kind": "benchmark",
         "rows": table.num_rows, "columns": table.num_columns, "parquet_bytes": parquet.stat().st_size,
@@ -354,19 +367,29 @@ def _run_one_feed(feed: dict[str, Any], built_utc: str) -> dict[str, Any]:
         data_dir.mkdir(parents=True, exist_ok=True)
 
         pq_path = data_dir / "train-00000-of-00001.parquet"
+        tmp_pq = data_dir / ".train-00000-of-00001.parquet.tmp"
         jsonl_path = ds_dir / "sample.jsonl"
+        tmp_jsonl = ds_dir / ".sample.jsonl.tmp"
         card_path = ds_dir / "README.md"
+        tmp_card = ds_dir / ".README.md.tmp"
 
-        df.to_parquet(pq_path, index=False, engine="pyarrow", compression="snappy")
-        jsonl_path.write_text("\n".join(serialized_rows) + "\n", encoding="utf-8")
+        try:
+            df.to_parquet(tmp_pq, index=False, engine="pyarrow", compression="snappy")
+            # Read back via PyArrow BEFORE replacing any prior live dataset on disk
+            table = pq.read_table(tmp_pq)
+            if table.num_rows != len(rows):
+                raise ValueError(f"Parquet row mismatch: {table.num_rows} != {len(rows)}")
+            schema_fields = [(f.name, str(f.type)) for f in table.schema]
 
-        # Read back via PyArrow to prove non-corrupt Parquet schema & row count
-        table = pq.read_table(pq_path)
-        if table.num_rows != len(rows):
-            raise ValueError(f"Parquet row mismatch: {table.num_rows} != {len(rows)}")
-        schema_fields = [(f.name, str(f.type)) for f in table.schema]
-
-        card_path.write_text(render_dataset_card(feed, table.num_rows, schema_fields, built_utc), encoding="utf-8")
+            tmp_jsonl.write_text("\n".join(serialized_rows) + "\n", encoding="utf-8")
+            tmp_card.write_text(render_dataset_card(feed, table.num_rows, schema_fields, built_utc), encoding="utf-8")
+            os.replace(tmp_pq, pq_path)
+            os.replace(tmp_jsonl, jsonl_path)
+            os.replace(tmp_card, card_path)
+        except Exception:
+            for tmp in (tmp_pq, tmp_jsonl, tmp_card):
+                tmp.unlink(missing_ok=True)
+            raise
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
         info = {
             "dataset_slug": feed["dataset_slug"],

@@ -22,6 +22,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
@@ -97,7 +99,7 @@ jobs:
               for attempt in range(2):
                   try:
                       api.create_repo(repo_id=repo_id, repo_type="dataset", exist_ok=True)
-                      api.upload_folder(
+                      commit_info = api.upload_folder(
                           folder_path=str(root / feed["dataset_slug"]),
                           repo_id=repo_id,
                           repo_type="dataset",
@@ -106,6 +108,9 @@ jobs:
                       info = api.dataset_info(repo_id=repo_id)
                       if not info or getattr(info, "id", "") != repo_id:
                           raise RuntimeError(f"dataset_info verification mismatch for {repo_id}")
+                      commit_oid = getattr(commit_info, "oid", None)
+                      if commit_oid and getattr(info, "sha", None) != commit_oid:
+                          raise RuntimeError(f"dataset_info commit sha mismatch for {repo_id}: {getattr(info, 'sha', None)} != {commit_oid}")
                       siblings = {getattr(s, "rfilename", "") for s in (getattr(info, "siblings", None) or [])}
                       if "data/train-00000-of-00001.parquet" not in siblings:
                           raise RuntimeError(f"dataset_info missing Parquet file for {repo_id}")

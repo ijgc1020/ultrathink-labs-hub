@@ -302,4 +302,19 @@ test('input validation rejects unsafe domains, private hosts, credentials and in
     () => runGeoPreflight({ domain: 'eurocompliancestudio.com', fetchImpl: failingFetch }),
     PreflightError,
   );
+
+  // Apex v2: rebinding hosts rejected, omitted core booleans fail closed as incomplete, oversize >256 KiB rejected
+  for (const rebind of ['127.0.0.1.nip.io', '10.0.0.1.sslip.io', 'app.lvh.me', 'shop.vcap.me', 'metadata.goog']) {
+    assert.throws(() => normalizeDomain(rebind), PreflightError, rebind);
+  }
+  const { fetchImpl: omittedSignalsFetch } = makeMockFetch({
+    ucpRow: { has_llms_txt: undefined, ucp_valid: undefined, blocked_ai_bots: undefined, agentic_commerce_score: 90 },
+  });
+  const omittedRes = await runGeoPreflight({ domain: 'eurocompliancestudio.com', minGeoScore: '0', fetchImpl: omittedSignalsFetch });
+  assert.equal(omittedRes.passed, false, 'Omitted core UCP signals must fail closed');
+  const oversizeFetch = async () => new Response('x'.repeat(270_000), { status: 200, headers: { 'content-type': 'application/json' } });
+  await assert.rejects(
+    () => runGeoPreflight({ domain: 'eurocompliancestudio.com', fetchImpl: oversizeFetch }),
+    (err) => err instanceof PreflightError && /256 KiB/.test(err.message),
+  );
 });

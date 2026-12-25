@@ -119,7 +119,13 @@ export async function fetchJsonBounded(url, { fetchImpl = globalThis.fetch, time
     response.body?.cancel?.().catch?.(() => {});
     throw new PreflightError('Gateway returned a non-JSON response.');
   }
-  const raw = await readBoundedText(response);
+  let raw;
+  try {
+    raw = await readBoundedText(response);
+  } catch (err) {
+    if (err instanceof PreflightError) throw err;
+    throw new PreflightError('Gateway response stream interrupted or timed out. Retry the preflight.');
+  }
   try {
     return JSON.parse(raw);
   } catch {
@@ -179,10 +185,6 @@ export function parseUcpPayload(payload, target = null) {
     ...(Array.isArray(payload.unavailable) ? payload.unavailable : []),
     ...(Array.isArray(row.unavailable) ? row.unavailable : []),
   ];
-  const partial = Boolean(payload.partial === true || row.partial === true || unavailable.length > 0);
-  const rawScore = row.agentic_commerce_score;
-  const scoreValid = Number.isFinite(rawScore) && rawScore >= 0 && rawScore <= 100;
-  const geoScore = !partial && scoreValid ? rawScore : null;
   const hasLlmsTxt = typeof row.has_llms_txt === 'boolean' ? row.has_llms_txt : null;
   const hasUcp = typeof row.ucp_valid === 'boolean' ? row.ucp_valid : null;
   const hasA2a = typeof row.has_a2a_agent_card === 'boolean' ? row.has_a2a_agent_card : null;
@@ -198,6 +200,11 @@ export function parseUcpPayload(payload, target = null) {
       .filter((name) => name.length > 0);
   }
   const aiCrawlersAllowed = blockedAiBots === null ? null : blockedAiBots.length === 0;
+  const missingCoreSignals = hasLlmsTxt === null || hasUcp === null || aiCrawlersAllowed === null;
+  const partial = Boolean(payload.partial === true || row.partial === true || unavailable.length > 0 || missingCoreSignals);
+  const rawScore = row.agentic_commerce_score;
+  const scoreValid = Number.isFinite(rawScore) && rawScore >= 0 && rawScore <= 100;
+  const geoScore = !partial && scoreValid ? rawScore : null;
 
   return {
     partial,
@@ -222,19 +229,20 @@ export function parseEuPayload(payload, target = null) {
     return { available: false, reason: 'Target page unavailable for EU compliance scan' };
   }
   if (target) {
-    if (typeof row.domain === 'string' && row.domain.toLowerCase() !== target.domain) {
-      return { available: false, reason: 'Mismatched domain in EU compliance payload' };
+    if (typeof row.domain !== 'string' || row.domain.toLowerCase() !== target.domain) {
+      return { available: false, reason: 'Missing or mismatched domain in EU compliance payload' };
     }
-    if (typeof row.url === 'string') {
-      let rowOrigin;
-      try {
-        rowOrigin = new URL(row.url).origin.toLowerCase();
-      } catch {
-        return { available: false, reason: 'Invalid URL in EU compliance payload' };
-      }
-      if (rowOrigin !== target.origin) {
-        return { available: false, reason: 'Mismatched origin in EU compliance payload' };
-      }
+    if (typeof row.url !== 'string') {
+      return { available: false, reason: 'Missing URL in EU compliance payload' };
+    }
+    let rowOrigin;
+    try {
+      rowOrigin = new URL(row.url).origin.toLowerCase();
+    } catch {
+      return { available: false, reason: 'Invalid URL in EU compliance payload' };
+    }
+    if (rowOrigin !== target.origin) {
+      return { available: false, reason: 'Mismatched origin in EU compliance payload' };
     }
   }
   const unavailable = [

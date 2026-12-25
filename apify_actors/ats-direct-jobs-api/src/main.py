@@ -22,9 +22,16 @@ USER_AGENT = "AegisDirectATSJobs/1.0 (+https://apify.com)"
 
 
 def _gunzip_bounded(raw: bytes, limit: int) -> bytes:
+    if not raw:
+        raise ValueError("invalid gzip stream")
     out = bytearray()
     buf = raw
+    members = 0
     while buf:
+        members += 1
+        if members > 64:
+            raise ValueError("gzip stream exceeded safe member limit")
+
         dec = zlib.decompressobj(16 + zlib.MAX_WBITS)
         try:
             chunk = dec.decompress(buf, limit + 1 - len(out))
@@ -55,13 +62,15 @@ _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
 
 
 def _assert_https(url: str, allowed_hosts: frozenset[str] | None = None) -> str:
-    if not isinstance(url, str) or not url or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in url):
+    if not isinstance(url, str) or not url or "\\" in url or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in url):
         raise _BlockedUrlError("Blocked invalid URL.")
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme != "https" or not parsed.netloc:
         raise _BlockedUrlError(f"Blocked non-HTTPS URL scheme: {parsed.scheme!r}")
     if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
         raise _BlockedUrlError("Blocked URL with embedded credentials.")
+    if ":" in parsed.netloc.rsplit("]", 1)[-1] and parsed.netloc.rsplit(":", 1)[-1] == "":
+        raise _BlockedUrlError("Blocked URL with empty port.")
     try:
         port = parsed.port
     except ValueError:
@@ -74,6 +83,8 @@ def _assert_https(url: str, allowed_hosts: frozenset[str] | None = None) -> str:
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
+        if "." not in host:
+            raise _BlockedUrlError(f"Blocked single-label host: {host!r}") from None
         last_label = host.rsplit(".", 1)[-1]
         if re.fullmatch(r"(?:\d+|0x[0-9a-f]+)", last_label):
             raise _BlockedUrlError(f"Blocked non-canonical numeric host: {host!r}") from None
@@ -107,13 +118,19 @@ class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, target)
 
 
-def _open_https(req: urllib.request.Request, timeout: int, allowed_hosts: frozenset[str] | None = None):
+ALLOWED_HOSTS = frozenset({"boards-api.greenhouse.io", "api.ashbyhq.com", "api.lever.co"})
+_DEFAULT_HTTPS_OPENER = urllib.request.build_opener(_HttpsOnlyRedirectHandler(allowed_hosts=ALLOWED_HOSTS))
+
+
+def _open_https(req: urllib.request.Request, timeout: int, allowed_hosts: frozenset[str] | None = ALLOWED_HOSTS):
+    if allowed_hosts is ALLOWED_HOSTS:
+        return _DEFAULT_HTTPS_OPENER.open(req, timeout=timeout)
     opener = urllib.request.build_opener(_HttpsOnlyRedirectHandler(allowed_hosts=allowed_hosts))
     return opener.open(req, timeout=timeout)
 
 
 def get_json(url: str, timeout: int = 12, limit: int = 10_000_000) -> Any:
-    _assert_https(url)
+    _assert_https(url, allowed_hosts=ALLOWED_HOSTS)
     req = urllib.request.Request(
         url,
         headers={"User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Encoding": "gzip, identity"},
@@ -123,7 +140,7 @@ def get_json(url: str, timeout: int = 12, limit: int = 10_000_000) -> Any:
             with _open_https(req, timeout=timeout) as r:
                 final_url = r.geturl() if hasattr(r, "geturl") else url
                 if isinstance(final_url, str) and final_url:
-                    _assert_https(final_url)
+                    _assert_https(final_url, allowed_hosts=ALLOWED_HOSTS)
                 status = getattr(r, "status", None)
                 if status is None and hasattr(r, "getcode"):
                     status = r.getcode()

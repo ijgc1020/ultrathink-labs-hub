@@ -15,7 +15,7 @@
   },
   "info": {
     "title": "Ultrathink Labs Global Edge Data, Google UCP, EU Compliance & x402 v2 Agent Decision API",
-    "version": "4.10.1",
+    "version": "4.11.0",
     "contact": {
       "name": "Ultrathink Labs",
       "email": "ijgc1020pr@gmail.com",
@@ -2479,6 +2479,12 @@
         "in": "header",
         "name": "X-API-Key"
       },
+      "PolarLicenseAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Polar-License-Key",
+        "description": "Self-serve Direct Pro Polar license key."
+      },
       "BearerAuth": {
         "type": "http",
         "scheme": "bearer"
@@ -2489,7 +2495,7 @@
     "/v1/auth-check": {
       "get": {
         "operationId": "checkProAuth",
-        "summary": "Check whether supplied X-API-Key or RapidAPI proxy secret has Pro entitlement",
+        "summary": "Check whether supplied X-API-Key, X-Polar-License-Key, Bearer token, or RapidAPI proxy secret has Pro entitlement",
         "responses": {
           "200": {
             "description": "OK",
@@ -2511,7 +2517,19 @@
             "description": "Required source unavailable. Retry later."
           }
         },
-        "security": []
+        "security": [],
+        "parameters": [
+          {
+            "name": "strict",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ]
       }
     },
     "/v1/ats-jobs": {
@@ -4138,50 +4156,73 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
+                "minProperties": 1,
+                "description": "EU GPSR (Reg. 2023/988 Art. 19) storefront safety block generator. Supply productName, manufacturer details, and EU Responsible Person details for a complete checklist.",
                 "properties": {
                   "productName": {
                     "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
                     "description": "Product name."
                   },
                   "sku": {
                     "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
                     "description": "Product SKU or model code."
                   },
                   "gtin": {
                     "type": "string",
+                    "pattern": "^[0-9]{8}$|^[0-9]{12,14}$",
                     "description": "8, 12, 13, or 14-digit GS1 GTIN/EAN barcode."
                   },
                   "manufacturerName": {
                     "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
                     "description": "Manufacturer legal name."
                   },
                   "manufacturerAddress": {
                     "type": "string",
+                    "minLength": 3,
+                    "maxLength": 300,
                     "description": "Manufacturer postal address."
                   },
                   "manufacturerEmail": {
                     "type": "string",
-                    "description": "Manufacturer electronic contact."
+                    "format": "email",
+                    "maxLength": 254,
+                    "description": "Manufacturer electronic contact email."
                   },
                   "euRpName": {
                     "type": "string",
-                    "description": "EU Responsible Person name."
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "EU Responsible Person (Reg. 2023/988 Art. 16) legal name."
                   },
                   "euRpAddress": {
                     "type": "string",
-                    "description": "EU Responsible Person postal address."
+                    "minLength": 3,
+                    "maxLength": 300,
+                    "description": "EU Responsible Person EU street address."
                   },
                   "euRpEmail": {
                     "type": "string",
+                    "format": "email",
+                    "maxLength": 254,
                     "description": "EU Responsible Person contact email."
                   },
                   "warnings": {
                     "type": "string",
-                    "description": "Product safety warnings and instructions."
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "Product safety warnings and usage instructions."
                   },
                   "ageGrade": {
                     "type": "string",
-                    "description": "Minimum recommended age grade."
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "description": "Minimum recommended age grade (e.g. 14+)."
                   }
                 }
               }
@@ -4353,45 +4394,57 @@
                   "originCountry",
                   "massTonnes"
                 ],
+                "description": "EU CBAM Annex I emissions & quarterly XML builder. Supply an 8-digit CN code, ISO-2 originCountry, and positive massTonnes.",
                 "properties": {
                   "cnCode": {
                     "type": "string",
-                    "description": "8-digit EU Combined Nomenclature (CN) code."
+                    "minLength": 4,
+                    "maxLength": 14,
+                    "pattern": "^[0-9 .]{4,14}$",
+                    "description": "8-digit EU Combined Nomenclature (CN) code (e.g. 72085120)."
                   },
                   "originCountry": {
                     "type": "string",
-                    "description": "ISO 3166-1 alpha-2 country of origin."
+                    "pattern": "^[A-Za-z]{2}$",
+                    "description": "ISO 3166-1 alpha-2 country of origin (e.g. TR, CN)."
                   },
                   "importerName": {
                     "type": "string",
-                    "description": "Importer or domestic manufacturer name."
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Importer or domestic manufacturer legal name."
                   },
                   "importerEori": {
                     "type": "string",
-                    "description": "EU EORI importer number."
+                    "minLength": 5,
+                    "maxLength": 20,
+                    "description": "EU EORI importer number (e.g. DE123456789012345)."
                   },
                   "reportingQuarter": {
                     "type": "string",
-                    "description": "CBAM reporting quarter (e.g. 2026-Q3)."
+                    "pattern": "^20[0-9]{2}-Q[1-4]$",
+                    "description": "CBAM reporting quarter in YYYY-Q1..Q4 format (e.g. 2026-Q3)."
                   },
                   "massTonnes": {
                     "anyOf": [
                       {
                         "type": "number",
-                        "exclusiveMinimum": 0
+                        "exclusiveMinimum": 0,
+                        "maximum": 1000000000
                       },
                       {
                         "type": "string",
                         "pattern": "^[0-9]+([.][0-9]{1,4})?$"
                       }
                     ],
-                    "description": "Net imported mass in metric tonnes."
+                    "description": "Net imported mass in metric tonnes (>0)."
                   },
                   "directSeeOverride": {
                     "anyOf": [
                       {
                         "type": "number",
-                        "minimum": 0
+                        "minimum": 0,
+                        "maximum": 1000
                       },
                       {
                         "type": "string",
@@ -4404,7 +4457,8 @@
                     "anyOf": [
                       {
                         "type": "number",
-                        "minimum": 0
+                        "minimum": 0,
+                        "maximum": 1000
                       },
                       {
                         "type": "string",
@@ -4417,7 +4471,8 @@
                     "anyOf": [
                       {
                         "type": "number",
-                        "minimum": 0
+                        "minimum": 0,
+                        "maximum": 10000
                       },
                       {
                         "type": "string",
@@ -4430,14 +4485,15 @@
                     "anyOf": [
                       {
                         "type": "number",
-                        "minimum": 0
+                        "minimum": 0,
+                        "maximum": 10000
                       },
                       {
                         "type": "string",
                         "pattern": "^[0-9]+([.][0-9]{1,2})?$"
                       }
                     ],
-                    "description": "EU ETS reference price per tCO2e in EUR."
+                    "description": "EU ETS reference price per tCO2e in EUR (default 75)."
                   }
                 }
               }
@@ -4479,40 +4535,54 @@
                 "required": [
                   "gtin"
                 ],
+                "description": "EU ESPR Digital Product Passport (DPP) & GS1 Digital Link JSON-LD generator. Requires a valid Mod-10 GS1 GTIN (8, 12, 13, or 14 digits).",
                 "properties": {
                   "productName": {
                     "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
                     "description": "Product name."
                   },
                   "brand": {
                     "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
                     "description": "Product brand name."
                   },
                   "gtin": {
                     "type": "string",
+                    "pattern": "^[0-9]{8}$|^[0-9]{12,14}$",
                     "description": "8, 12, 13, or 14-digit GS1 GTIN/EAN barcode."
                   },
                   "serial": {
                     "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
                     "description": "Item serial or batch identifier."
                   },
                   "domain": {
                     "type": "string",
-                    "description": "Merchant public domain for GS1 Digital Link."
+                    "minLength": 3,
+                    "maxLength": 253,
+                    "description": "Merchant public domain for GS1 Digital Link (e.g. yourstore.com)."
                   },
                   "category": {
                     "type": "string",
-                    "description": "Product category label."
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Product category label (e.g. battery, apparel, electronics)."
                   },
                   "countryOfOrigin": {
                     "type": "string",
-                    "description": "ISO 3166-1 alpha-2 origin country."
+                    "pattern": "^[A-Za-z]{2}$",
+                    "description": "ISO 3166-1 alpha-2 origin country (e.g. DE)."
                   },
                   "carbonFootprintKg": {
                     "anyOf": [
                       {
                         "type": "number",
-                        "minimum": 0
+                        "minimum": 0,
+                        "maximum": 1000000000
                       },
                       {
                         "type": "string",
@@ -4525,7 +4595,8 @@
                     "anyOf": [
                       {
                         "type": "number",
-                        "minimum": 0
+                        "minimum": 0,
+                        "maximum": 100
                       },
                       {
                         "type": "string",
@@ -4538,7 +4609,8 @@
                     "anyOf": [
                       {
                         "type": "number",
-                        "minimum": 0
+                        "minimum": 0,
+                        "maximum": 10
                       },
                       {
                         "type": "string",
@@ -4550,7 +4622,8 @@
                   "sparePartsYears": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "Guaranteed spare-parts availability in years."
+                    "maximum": 50,
+                    "description": "Guaranteed spare-parts availability in years (0-50)."
                   }
                 }
               }
@@ -4600,35 +4673,50 @@
                 "properties": {
                   "invoiceNumber": {
                     "type": "string",
-                    "description": "Invoice identifier."
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Invoice identifier (1-64 chars, e.g. RE-2026-1001)."
                   },
                   "sellerName": {
                     "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
                     "description": "Seller legal entity name."
                   },
                   "sellerVat": {
                     "type": "string",
+                    "minLength": 4,
+                    "maxLength": 32,
                     "description": "Seller VAT ID (e.g. DE123456789)."
                   },
                   "sellerIban": {
                     "type": "string",
-                    "description": "Seller IBAN for EPC GiroCode."
+                    "minLength": 15,
+                    "maxLength": 34,
+                    "description": "Seller SEPA IBAN for EPC GiroCode (e.g. DE89370400440532013000)."
                   },
                   "buyerName": {
                     "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
                     "description": "Buyer legal entity name."
                   },
                   "buyerReference": {
                     "type": "string",
-                    "description": "Buyer Leitweg-ID or order reference."
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Buyer Leitweg-ID or order reference (required for XRechnung)."
                   },
                   "currency": {
                     "type": "string",
-                    "description": "ISO 4217 currency code (e.g. EUR)."
+                    "pattern": "^[A-Z]{3}$",
+                    "default": "EUR",
+                    "description": "ISO 4217 3-letter currency code (e.g. EUR)."
                   },
                   "issueDate": {
                     "type": "string",
                     "format": "date",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
                     "description": "Invoice issue date (YYYY-MM-DD)."
                   },
                   "format": {
@@ -4637,6 +4725,7 @@
                       "xrechnung",
                       "factur-x"
                     ],
+                    "default": "xrechnung",
                     "description": "Target EN 16931 profile format."
                   },
                   "taxScheme": {
@@ -4646,6 +4735,7 @@
                       "kleinunternehmer_de",
                       "franchise_tva_fr"
                     ],
+                    "default": "standard",
                     "description": "VAT or small-business exemption scheme."
                   },
                   "vatRatePct": {
@@ -4660,7 +4750,7 @@
                         "pattern": "^[0-9]+([.][0-9]{1,2})?$"
                       }
                     ],
-                    "description": "VAT percentage rate (0-30)."
+                    "description": "VAT percentage rate (0-30). Omit or pass 0 for exempt taxScheme."
                   },
                   "items": {
                     "type": "array",
@@ -4678,10 +4768,15 @@
                       "properties": {
                         "description": {
                           "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300,
                           "description": "Line item description."
                         },
                         "unitCode": {
                           "type": "string",
+                          "minLength": 2,
+                          "maxLength": 6,
+                          "default": "C62",
                           "description": "UN/ECE Rec 20 unit code (e.g. HUR, C62)."
                         },
                         "qty": {
@@ -4788,66 +4883,96 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "description": "Draft only. Include all applicable evidence to enable a tracking label. Laboratory status is not verified.",
+                "minProperties": 1,
+                "description": "Draft only (16 CFR Part 1110). Supply all 7 CPSC elements to enable a CPSIA Sec. 103 tracking label. Laboratory status is not verified.",
                 "properties": {
                   "productName": {
                     "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
                     "description": "Product name."
                   },
                   "sku": {
                     "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
                     "description": "Product SKU or model code."
                   },
                   "ageRange": {
                     "type": "string",
-                    "description": "Intended child age range."
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Intended child age range (e.g. Ages 3+)."
                   },
                   "batchCode": {
                     "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
                     "description": "Manufacturing batch or lot code."
                   },
                   "importerName": {
                     "type": "string",
-                    "description": "Importer or domestic manufacturer name."
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Importer or domestic manufacturer legal name."
                   },
                   "importerAddress": {
                     "type": "string",
-                    "description": "Importer mailing address."
+                    "minLength": 3,
+                    "maxLength": 300,
+                    "description": "Importer full US mailing address."
                   },
                   "importerPhoneEmail": {
                     "type": "string",
-                    "description": "Importer phone and email contact."
+                    "minLength": 3,
+                    "maxLength": 200,
+                    "description": "Importer phone number and email contact."
                   },
                   "recordsCustodian": {
                     "type": "string",
-                    "description": "Test-record custodian contact details."
+                    "minLength": 3,
+                    "maxLength": 300,
+                    "description": "Test-record custodian name, address, phone and email."
                   },
                   "mfgDateLocation": {
                     "type": "string",
+                    "minLength": 3,
+                    "maxLength": 160,
                     "description": "Manufacture month/year and city/country."
                   },
                   "testDateLocation": {
                     "type": "string",
-                    "description": "Third-party test date and location."
+                    "minLength": 3,
+                    "maxLength": 160,
+                    "description": "Third-party CPSC lab test date and location."
                   },
                   "laboratoryName": {
                     "type": "string",
+                    "minLength": 2,
+                    "maxLength": 200,
                     "description": "CPSC-accepted testing laboratory name."
                   },
                   "laboratoryAddress": {
                     "type": "string",
+                    "minLength": 3,
+                    "maxLength": 300,
                     "description": "Testing laboratory street address."
                   },
                   "laboratoryContact": {
                     "type": "string",
+                    "minLength": 3,
+                    "maxLength": 200,
                     "description": "Testing laboratory phone or email."
                   },
                   "citations": {
                     "type": "array",
+                    "maxItems": 30,
                     "items": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
                     },
-                    "description": "Applicable CPSC safety rule citations."
+                    "description": "Applicable CPSC safety rule citations (e.g. 16 CFR Part 1303, ASTM F963-23)."
                   }
                 }
               }
@@ -5005,7 +5130,7 @@
             }
           }
         },
-        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. The limit counts recent ownership filings. A filing may contain zero or many transactions. The transaction filter affects the trade list. Cluster totals use the full filing sample and include private P/S transactions. Omit unused filters. Name, date and cursor filters are unsupported.",
+        "description": "Send an unsigned GET, HEAD, or POST (JSON body) without credentials for a quote. For execution, use a Pro/Polar key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. The limit counts recent ownership filings. A filing may contain zero or many transactions. The transaction filter affects the trade list. Cluster totals use the full filing sample and include private P/S transactions. Omit unused filters. Name, date and cursor filters are unsupported.",
         "parameters": [
           {
             "name": "ticker",
@@ -5055,6 +5180,9 @@
         "security": [
           {
             "ApiKeyAuth": []
+          },
+          {
+            "PolarLicenseAuth": []
           },
           {
             "PaymentSignature": []
@@ -5187,7 +5315,7 @@
             }
           }
         },
-        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. The limit counts recent ownership filings. A filing may contain zero or many transactions. The transaction filter affects the trade list. Cluster totals use the full filing sample and include private P/S transactions. Omit unused filters. Name, date and cursor filters are unsupported.",
+        "description": "Send an unsigned GET, HEAD, or POST (JSON body) without credentials for a quote. For execution, use a Pro/Polar key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. The limit counts recent ownership filings. A filing may contain zero or many transactions. The transaction filter affects the trade list. Cluster totals use the full filing sample and include private P/S transactions. Omit unused filters. Name, date and cursor filters are unsupported.",
         "parameters": [
           {
             "name": "ticker",
@@ -5237,6 +5365,9 @@
         "security": [
           {
             "ApiKeyAuth": []
+          },
+          {
+            "PolarLicenseAuth": []
           },
           {
             "PaymentSignature": []
@@ -5401,6 +5532,9 @@
             "ApiKeyAuth": []
           },
           {
+            "PolarLicenseAuth": []
+          },
+          {
             "PaymentSignature": []
           },
           {
@@ -5436,7 +5570,7 @@
             }
           ]
         },
-        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. Use only one of slug and market_id."
+        "description": "Send an unsigned GET, HEAD, or POST (JSON body) without credentials for a quote. For execution, use a Pro/Polar key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. Use only one of slug and market_id."
       }
     },
     "/v1/x402/token-verdict": {
@@ -5562,6 +5696,9 @@
             "ApiKeyAuth": []
           },
           {
+            "PolarLicenseAuth": []
+          },
+          {
             "PaymentSignature": []
           },
           {
@@ -5597,7 +5734,7 @@
             }
           ]
         },
-        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. Check source_status for each provider. Incomplete contract, fee or required chain evidence prevents a CLEAR label. Token coverage failures do not settle."
+        "description": "Send an unsigned GET, HEAD, or POST (JSON body) without credentials for a quote. For execution, use a Pro/Polar key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. Check source_status for each provider. Incomplete contract, fee or required chain evidence prevents a CLEAR label. Token coverage failures do not settle."
       }
     },
     "/v1/x402/company-compliance-dd": {
@@ -5747,6 +5884,9 @@
             "ApiKeyAuth": []
           },
           {
+            "PolarLicenseAuth": []
+          },
+          {
             "PaymentSignature": []
           },
           {
@@ -5782,7 +5922,7 @@
             }
           ]
         },
-        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. Supply q, url or vat_number. FR is the registry default only. For VIES, use an issuer-prefixed VAT number or both vat_country and vat_number."
+        "description": "Send an unsigned GET, HEAD, or POST (JSON body) without credentials for a quote. For execution, use a Pro/Polar key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying. Supply q, url or vat_number. FR is the registry default only. For VIES, use an issuer-prefixed VAT number or both vat_country and vat_number."
       }
     },
     "/v1/x402/web-extract": {
@@ -5903,6 +6043,9 @@
             "ApiKeyAuth": []
           },
           {
+            "PolarLicenseAuth": []
+          },
+          {
             "PaymentSignature": []
           },
           {
@@ -5938,7 +6081,7 @@
             }
           ]
         },
-        "description": "Send an unsigned GET without credentials for a quote. For execution, use a Pro key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying."
+        "description": "Send an unsigned GET, HEAD, or POST (JSON body) without credentials for a quote. For execution, use a Pro/Polar key, an authorized x402 v2 client on Base or Solana, or an MPP Tempo USDC.e client. Preserve the original URL and query. Catalog examples are illustrative. Reconcile any signed timeout before retrying."
       }
     },
     "/v1/demo/equity-dd": {

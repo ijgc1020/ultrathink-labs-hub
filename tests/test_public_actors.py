@@ -140,12 +140,34 @@ class RecallCases(Offline):
             'https://[::1]/admin',
             'https://[fc00::1]/internal',
             'https://[fe80::1]/link',
+            'https://metadata/',
+            'https://metadata./',
+            'https://intranet/secret',
+            'https://redis/',
         ]
         for slug, invoke in actor_callers:
             mod = load(slug)
             for bad_url in bad_urls:
                 with self.subTest(actor=slug, url=bad_url), self.assertRaises(ValueError):
                     invoke(mod, bad_url)
+
+    def test_all_actors_assert_https_rejects_single_label_hosts(self):
+        slugs = [
+            'ats-direct-jobs-api',
+            'biotech-fda-catalyst-radar',
+            'defi-liquidation-radar',
+            'eu-ctis-global-recalls-radar',
+            'eu-latam-kyb-company-registry',
+            'eu-ted-procurement-tenders',
+            'kalshi-lip-intelligence',
+            'openfda-drug-device-recalls',
+            'taiwan-semiconductor-monthly-revenue',
+        ]
+        for slug in slugs:
+            mod = load(slug)
+            for url in ('https://metadata/', 'https://metadata./', 'https://intranet/secret', 'https://redis/'):
+                with self.subTest(actor=slug, url=url), self.assertRaisesRegex(ValueError, 'single-label'):
+                    mod._assert_https(url, allowed_hosts=None)
 
     def test_all_actors_block_unsafe_redirects_before_second_socket_open(self):
         import urllib.request
@@ -176,9 +198,15 @@ class RecallCases(Offline):
             'https://app.lvh.me/',
             'https://x.vcap.me/',
             'https://example.com:8443/internal',
+            'https://evil.example/steal',
+            'https://127.0.0.1.traefik.me/',
+            'https://localho.st/',
+            'https://127.0.0.1\\foo/',
+            'https://example.com:/x',
         ]
         for slug, invoke in actor_callers:
             mod = load(slug)
+            start_url = f'https://{sorted(mod.ALLOWED_HOSTS)[0]}/api/data'
             for location in redirect_targets:
                 with self.subTest(actor=slug, location=location):
                     opened_urls = []
@@ -201,7 +229,7 @@ class RecallCases(Offline):
                     with patch.object(urllib.request.HTTPSHandler, 'https_open', fake_https_open), \
                          patch.object(urllib.request.HTTPHandler, 'http_open', forbid_http_open):
                         with self.assertRaises(ValueError):
-                            invoke(mod, 'https://example.com/api/data')
+                            invoke(mod, start_url)
                     self.assertEqual(len(opened_urls), 1, f'{slug} opened a second socket for {location}: {opened_urls}')
                     self.assertTrue(closed_streams[0].closed, f'{slug} leaked 302 stream for {location}')
 
@@ -221,61 +249,67 @@ class RecallCases(Offline):
             ('taiwan-semiconductor-monthly-revenue', lambda m, u: m.request_text(u), RuntimeError),
         ]
 
-        def make_resp(status=200, body=b'{}', headers=None):
+        def make_resp(url, status=200, body=b'{}', headers=None):
             hdrs = Message()
             for k, v in (headers or {}).items():
                 hdrs[k] = v
             resp = Mock()
             resp.status = status
             resp.getcode = Mock(return_value=status)
-            resp.geturl = Mock(return_value='https://example.com/api/data')
+            resp.geturl = Mock(return_value=url)
             resp.headers = hdrs
             resp.read.side_effect = io.BytesIO(body).read
             resp.__enter__ = Mock(return_value=resp)
             resp.__exit__ = Mock(return_value=False)
             return resp
 
+        bomb = gzip.compress(b'0' * (12_000_000 + 4096))
+        self.assertLess(len(bomb), 150_000)
+        empty_member = gzip.compress(b'')
+        many_members = empty_member * 65
+
         for slug, invoke, exc_type in actor_specs:
             mod = load(slug)
+            start_url = f'https://{sorted(mod.ALLOWED_HOSTS)[0]}/api/data'
             with self.subTest(actor=slug, case='204'):
-                with patch.object(urllib.request.OpenerDirector, 'open', return_value=make_resp(status=204, body=b'')):
+                with patch.object(urllib.request.OpenerDirector, 'open', return_value=make_resp(start_url, status=204, body=b'')):
                     with self.assertRaises(exc_type):
-                        invoke(mod, 'https://example.com/api/data')
+                        invoke(mod, start_url)
             with self.subTest(actor=slug, case='206-content-range'):
                 with patch.object(
                     urllib.request.OpenerDirector,
                     'open',
-                    return_value=make_resp(status=206, body=b'{}', headers={'Content-Range': 'bytes 0-1/10'}),
+                    return_value=make_resp(start_url, status=206, body=b'{}', headers={'Content-Range': 'bytes 0-1/10'}),
                 ):
                     with self.assertRaises(exc_type):
-                        invoke(mod, 'https://example.com/api/data')
+                        invoke(mod, start_url)
             with self.subTest(actor=slug, case='200-content-range'):
                 with patch.object(
                     urllib.request.OpenerDirector,
                     'open',
-                    return_value=make_resp(status=200, body=b'{}', headers={'Content-Range': 'bytes 0-1/10'}),
+                    return_value=make_resp(start_url, status=200, body=b'{}', headers={'Content-Range': 'bytes 0-1/10'}),
                 ):
                     with self.assertRaises(exc_type):
-                        invoke(mod, 'https://example.com/api/data')
+                        invoke(mod, start_url)
             with self.subTest(actor=slug, case='httperror-closed'):
                 fp = io.BytesIO(b'error')
-                http_err = urllib.error.HTTPError('https://example.com/api/data', 400, 'Bad Request', Message(), fp)
+                http_err = urllib.error.HTTPError(start_url, 400, 'Bad Request', Message(), fp)
                 with patch.object(urllib.request.OpenerDirector, 'open', side_effect=http_err):
                     with self.assertRaises((urllib.error.HTTPError, RuntimeError)):
-                        invoke(mod, 'https://example.com/api/data')
+                        invoke(mod, start_url)
                 self.assertTrue(fp.closed, f'{slug} did not close HTTPError body stream')
-
-        # Bounded gzip protection on eu-ctis-global-recalls-radar against zip bomb (>8 MB decompressed)
-        ctis = load('eu-ctis-global-recalls-radar')
-        bomb = gzip.compress(b'0' * (8_000_000 + 4096))
-        self.assertLess(len(bomb), 100_000)
-        with patch.object(
-            urllib.request.OpenerDirector,
-            'open',
-            return_value=make_resp(status=200, body=bomb, headers={'Content-Encoding': 'gzip'}),
-        ):
-            with self.assertRaisesRegex(ValueError, '8 MB'):
-                ctis._get('https://example.com/api/data')
+            with self.subTest(actor=slug, case='gzip-bomb-and-empty-and-member-cap'):
+                with self.assertRaises((ValueError, RuntimeError)):
+                    mod._gunzip_bounded(b'', 1024)
+                with self.assertRaises((ValueError, RuntimeError)):
+                    mod._gunzip_bounded(many_members, 1024)
+                with patch.object(
+                    urllib.request.OpenerDirector,
+                    'open',
+                    return_value=make_resp(start_url, status=200, body=bomb, headers={'Content-Encoding': 'gzip'}),
+                ):
+                    with self.assertRaises((ValueError, RuntimeError)):
+                        invoke(mod, start_url)
 
 
 class RecallBillingCases(Offline):

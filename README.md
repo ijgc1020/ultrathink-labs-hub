@@ -32,7 +32,7 @@ Audit `/llms.txt`, Google UCP (`/.well-known/ucp`), AI crawler rules, and EU web
 ```
 
 - Writes a Markdown report to `$GITHUB_STEP_SUMMARY` and outputs `geo_score`, `has_llms_txt`, `has_ucp`, and `ai_crawlers_allowed`.
-- Leave `min-geo-score: '0'` (the default) for advisory checks; CI fails only when `min-geo-score > 0` and the measured score is below your threshold.
+- Leave `min-geo-score: '0'` (the default) for advisory score checks; CI fails closed on incomplete/partial audits or when `min-geo-score > 0` and the measured score is below your threshold.
 
 ## Choose a task
 
@@ -72,7 +72,7 @@ When `partial` is true, use `data[0].rows` to see which brands have unavailable 
 
 ## Build an n8n workflow
 
-On self-hosted n8n, install [n8n-nodes-ultrathink-data@2.3.0](https://www.npmjs.com/package/n8n-nodes-ultrathink-data) (zero runtime dependencies, 23 operations including 5 keyless Decision Desk free-sandbox endpoints). Pick **Ultrathink Public Data** and run **Get the UCP Benchmark** with a manual trigger. This reads the saved benchmark without a key. Check its observation date before using the rows. [Import the inactive example](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/blob/v2.3.0/examples/public-benchmark.json).
+On self-hosted n8n, install [n8n-nodes-ultrathink-data@2.3.1](https://www.npmjs.com/package/n8n-nodes-ultrathink-data) (zero runtime dependencies, 23 operations including 5 keyless Decision Desk free-sandbox endpoints). Pick **Ultrathink Public Data** and run **Get the UCP Benchmark** with a manual trigger. This reads the saved benchmark without a key. Check its observation date before using the rows. [Import the inactive example](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/blob/v2.3.1/examples/public-benchmark.json).
 
 For a custom gateway or a saved API key, use **Ultrathink Data Intelligence**. The [workflow examples](n8n_templates) below use built-in HTTP and Code nodes and can be imported separately.
 
