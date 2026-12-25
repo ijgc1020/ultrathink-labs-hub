@@ -8,6 +8,7 @@ Monetization Architecture (Hugging Face DaaS -> Apify Store & RapidAPI Hub):
 """
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import os
@@ -23,6 +24,7 @@ import pyarrow.parquet as pq
 ROOT = Path(__file__).resolve().parent.parent.parent
 ACTORS_DIR = ROOT / "apify_actors"
 OUT_DIR = Path(__file__).resolve().parent / "datasets"
+DEFAULT_MIN_LIVE_FEEDS = 7
 
 FEEDS: list[dict[str, Any]] = [
     {
@@ -251,6 +253,7 @@ def build_benchmark(source: Path, output: Path) -> dict[str, Any]:
         metrics.append(f"| `{label}` | {len(known)} | {detected} | {100 * detected / len(rows):.1f}% |")
 
     metric_rows = "\n".join(metrics)
+    serialized_rows = [json.dumps(row, ensure_ascii=False, allow_nan=False) for row in rows]
     data = output / "data"
     data.mkdir(parents=True, exist_ok=True)
     parquet = data / "train-00000-of-00001.parquet"
@@ -267,9 +270,7 @@ def build_benchmark(source: Path, output: Path) -> dict[str, Any]:
                 row[field] = json.loads(row[field])
     if readback != rows:
         raise ValueError("Benchmark values changed during Parquet export")
-    with (output / "sample.jsonl").open("w", encoding="utf-8") as fh:
-        for row in rows:
-            fh.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
+    (output / "sample.jsonl").write_text("\n".join(serialized_rows) + "\n", encoding="utf-8")
     schema = "\n".join(f"| `{field.name}` | `{field.type}` |" for field in table.schema)
     bench_year = str(measured or "2026")[:4]
     card = f"""---
@@ -320,7 +321,7 @@ An empty crawler list means the check found no tracked blocks. A null crawler li
 """
     (output / "README.md").write_text(card, encoding="utf-8")
     return {
-        "dataset_slug": BENCHMARK_SLUG, "actor_slug": "global-ucp-a2a-benchmark",
+        "dataset_slug": BENCHMARK_SLUG, "actor_slug": "global-ucp-a2a-benchmark", "kind": "benchmark",
         "rows": table.num_rows, "columns": table.num_columns, "parquet_bytes": parquet.stat().st_size,
         "measured_at_utc": measured, "complete_count": len(scores), "partial_count": len(rows) - len(scores),
         "partial": len(scores) != len(rows), "avg_score": average, "coverage": coverage, "status": "PASS",
@@ -335,21 +336,29 @@ def _run_one_feed(feed: dict[str, Any], built_utc: str) -> dict[str, Any]:
         if not rows:
             elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
             print(f"WARN {feed['dataset_slug']}: 0 rows returned ({elapsed_ms}ms)", file=sys.stderr)
-            return {"dataset_slug": feed["dataset_slug"], "rows": 0, "status": "EMPTY", "elapsed_ms": elapsed_ms}
+            return {
+                "dataset_slug": feed["dataset_slug"],
+                "actor_slug": feed["actor_slug"],
+                "kind": "live",
+                "rows": 0,
+                "status": "EMPTY",
+                "elapsed_ms": elapsed_ms,
+            }
 
+        # Validate scalar NaN/Infinity across every row BEFORE creating or writing Parquet artifacts.
+        serialized_rows = [json.dumps(r, ensure_ascii=False, allow_nan=False) for r in rows]
+
+        df = normalize_for_parquet(rows)
         ds_dir = OUT_DIR / feed["dataset_slug"]
         data_dir = ds_dir / "data"
         data_dir.mkdir(parents=True, exist_ok=True)
 
-        df = normalize_for_parquet(rows)
         pq_path = data_dir / "train-00000-of-00001.parquet"
         jsonl_path = ds_dir / "sample.jsonl"
         card_path = ds_dir / "README.md"
 
         df.to_parquet(pq_path, index=False, engine="pyarrow", compression="snappy")
-        with jsonl_path.open("w", encoding="utf-8") as fh:
-            for r in rows:
-                fh.write(json.dumps(r, ensure_ascii=False, allow_nan=False) + "\n")
+        jsonl_path.write_text("\n".join(serialized_rows) + "\n", encoding="utf-8")
 
         # Read back via PyArrow to prove non-corrupt Parquet schema & row count
         table = pq.read_table(pq_path)
@@ -362,6 +371,7 @@ def _run_one_feed(feed: dict[str, Any], built_utc: str) -> dict[str, Any]:
         info = {
             "dataset_slug": feed["dataset_slug"],
             "actor_slug": feed["actor_slug"],
+            "kind": "live",
             "rows": table.num_rows,
             "columns": len(schema_fields),
             "parquet_bytes": pq_path.stat().st_size,
@@ -376,6 +386,7 @@ def _run_one_feed(feed: dict[str, Any], built_utc: str) -> dict[str, Any]:
         return {
             "dataset_slug": feed["dataset_slug"],
             "actor_slug": feed["actor_slug"],
+            "kind": "live",
             "rows": 0,
             "status": "ERROR",
             "error": str(exc)[:180],
@@ -383,32 +394,80 @@ def _run_one_feed(feed: dict[str, Any], built_utc: str) -> dict[str, Any]:
         }
 
 
-def main() -> None:
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Build daily Hugging Face Parquet sample datasets.")
+    parser.add_argument(
+        "--allow-partial",
+        action="store_true",
+        help="Allow partial feed failures while still requiring --min-live-feeds live feeds to succeed.",
+    )
+    parser.add_argument(
+        "--min-live-feeds",
+        type=int,
+        default=DEFAULT_MIN_LIVE_FEEDS,
+        help=f"Minimum live network feeds that must pass under --allow-partial (default: {DEFAULT_MIN_LIVE_FEEDS}).",
+    )
+    args = parser.parse_args(argv)
+    if args.min_live_feeds < 0:
+        parser.error("--min-live-feeds must be >= 0")
+    return args
+
+
+def main(argv: list[str] | None = None) -> None:
     from concurrent.futures import ThreadPoolExecutor
 
+    args = _parse_args(argv)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     built_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     with ThreadPoolExecutor(max_workers=4) as pool:
-        receipt: list[dict[str, Any]] = list(pool.map(lambda f: _run_one_feed(f, built_utc), FEEDS))
+        live_receipt: list[dict[str, Any]] = list(pool.map(lambda f: _run_one_feed(f, built_utc), FEEDS))
 
     # A failed snapshot must appear in the manifest even with --allow-partial.
     t0 = time.perf_counter()
     try:
-        info = build_benchmark(ROOT / "data" / "ucp_geo_benchmark_top100.json", OUT_DIR / BENCHMARK_SLUG)
-        print(f"PASS {BENCHMARK_SLUG}: {info['rows']} brands, {info['complete_count']} complete")
+        benchmark_info = build_benchmark(ROOT / "data" / "ucp_geo_benchmark_top100.json", OUT_DIR / BENCHMARK_SLUG)
+        print(f"PASS {BENCHMARK_SLUG}: {benchmark_info['rows']} brands, {benchmark_info['complete_count']} complete")
     except Exception as exc:
-        info = {"dataset_slug": BENCHMARK_SLUG, "rows": 0, "status": "ERROR", "error": str(exc)[:180]}
+        benchmark_info = {
+            "dataset_slug": BENCHMARK_SLUG,
+            "actor_slug": "global-ucp-a2a-benchmark",
+            "kind": "benchmark",
+            "rows": 0,
+            "status": "ERROR",
+            "error": str(exc)[:180],
+        }
         print(f"WARN {BENCHMARK_SLUG}: {exc}", file=sys.stderr)
-    info["elapsed_ms"] = round((time.perf_counter() - t0) * 1000.0, 1)
-    receipt.append(info)
+    benchmark_info["elapsed_ms"] = round((time.perf_counter() - t0) * 1000.0, 1)
+
+    receipt = [*live_receipt, benchmark_info]
+    live_total = len(live_receipt)
+    live_passed = sum(1 for r in live_receipt if r["status"] == "PASS")
+    total_passed = live_passed + (1 if benchmark_info["status"] == "PASS" else 0)
 
     manifest_path = OUT_DIR / "manifest.json"
-    manifest_path.write_text(json.dumps({"built_utc": built_utc, "feeds": receipt}, indent=2), encoding="utf-8")
-    passed = sum(1 for r in receipt if r["status"] == "PASS")
-    print(f"SUMMARY: {passed}/{len(receipt)} live Parquet datasets built & verified -> {manifest_path}")
-    if "--allow-partial" not in sys.argv and passed < len(receipt):
+    manifest_payload = {
+        "built_utc": built_utc,
+        "live_passed": live_passed,
+        "live_total": live_total,
+        "benchmark_status": benchmark_info["status"],
+        "feeds": receipt,
+    }
+    manifest_path.write_text(json.dumps(manifest_payload, indent=2), encoding="utf-8")
+    print(
+        f"SUMMARY: live={live_passed}/{live_total}, benchmark={benchmark_info['status']}, "
+        f"total={total_passed}/{len(receipt)} Parquet datasets built & verified -> {manifest_path}"
+    )
+    if not args.allow_partial:
+        if total_passed < len(receipt):
+            sys.exit(1)
+        return
+    if live_total > 0 and live_passed < args.min_live_feeds:
+        print(
+            f"ERROR: Only {live_passed}/{live_total} live feeds passed (minimum required: {args.min_live_feeds}).",
+            file=sys.stderr,
+        )
         sys.exit(1)
-    if passed == 0:
+    if total_passed == 0:
         sys.exit(1)
 
 

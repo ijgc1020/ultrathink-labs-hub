@@ -2,6 +2,14 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+const args = process.argv.slice(2);
+const requireSiblings = args.includes('--require-siblings');
+const unknownArgs = args.filter((a) => a !== '--require-siblings');
+if (unknownArgs.length) {
+  console.error(`Unknown argument(s): ${unknownArgs.join(', ')}. Usage: node scripts/check-ecosystem-parity.mjs [--require-siblings]`);
+  process.exit(1);
+}
+
 const hubRoot = process.cwd();
 const deployRoot = resolve(hubRoot, '..');
 const errors = [];
@@ -131,6 +139,10 @@ if (existsSync(join(shopifyRoot, 'shopify.app.toml'))) {
   const wrToml = readFileSync(join(shopifyRoot, 'wrangler.toml'), 'utf8');
   check(!appToml.includes('"2026-01"'), 'Shopify shopify.app.toml still pinned to retiring 2026-01 API');
   check(!wrToml.includes('"2026-01"'), 'Shopify wrangler.toml still pinned to retiring 2026-01 API');
+}
+
+if (requireSiblings) {
+  check(siblingChecks >= 4, `Expected all 4 sibling repos verified under --require-siblings, got ${siblingChecks}`);
 }
 
 if (errors.length) {

@@ -139,6 +139,22 @@ class BenchmarkFeed(unittest.TestCase):
         self.assertEqual(receipt["status"], "ERROR")
         self.assertEqual(receipt["rows"], 0)
         self.assertIn("nan", receipt["error"].lower())
+        self.assertFalse((out / feed["dataset_slug"] / "data" / "train-00000-of-00001.parquet").exists())
+
+    def test_allow_partial_fails_when_all_live_feeds_fail_even_if_benchmark_passes(self):
+        data = sample()
+        self.source.write_text(json.dumps(data), encoding="utf-8")
+        out = self.output.parent
+        with patch.multiple(feeds, ROOT=self.base, OUT_DIR=out), \
+             patch.object(feeds, "load_actor_module", side_effect=RuntimeError("live outage")), \
+             patch.object(sys, "argv", ["test", "--allow-partial"]), redirect_stdout(io.StringIO()), \
+             redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+            feeds.main()
+        self.assertEqual(error.exception.code, 1)
+        manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+        self.assertEqual(manifest["live_passed"], 0)
+        self.assertEqual(manifest["live_total"], len(feeds.FEEDS))
+        self.assertEqual(manifest["benchmark_status"], "PASS")
 
 
 if __name__ == "__main__":

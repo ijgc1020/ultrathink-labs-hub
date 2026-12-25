@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: '0 13 * * *'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build & verify Parquet feeds locally without pushing to Hugging Face Hub'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,20 +18,22 @@ jobs:
   sync-parquet-feeds:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
       - name: Install Parquet & HF CLI dependencies
-        run: pip install --no-cache-dir pandas pyarrow huggingface_hub
+        run: pip install --no-cache-dir -r multi_marketplace/hf_daas_pipeline/requirements.txt
       - name: Build 10 live Parquet sample & benchmark datasets
         env:
           HF_NAMESPACE: ${{ vars.HF_NAMESPACE || 'ijgc1020' }}
-        run: python multi_marketplace/hf_daas_pipeline/build_daily_feeds.py --allow-partial
+        run: python multi_marketplace/hf_daas_pipeline/build_daily_feeds.py --allow-partial --min-live-feeds 7
       - name: Archive daily Parquet manifest artifact
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: daily-parquet-feeds
           path: multi_marketplace/hf_daas_pipeline/datasets/manifest.json
@@ -35,14 +43,21 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_NAMESPACE: ${{ vars.HF_NAMESPACE || 'ijgc1020' }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
         run: |
           python - << 'PY'
           import concurrent.futures, json, os, sys, time
           from pathlib import Path
           from huggingface_hub import HfApi
 
+          MIN_LIVE_DATASETS = 7
+          BENCHMARK_SLUG = "ultrathink-global-ucp-a2a-benchmark-2026"
+
           token = os.environ.get("HF_TOKEN", "").strip()
           ns = os.environ.get("HF_NAMESPACE", "ijgc1020").strip() or "ijgc1020"
+          event_name = os.environ.get("GITHUB_EVENT_NAME", "").strip()
+          dry_run = os.environ.get("DRY_RUN", "").strip().lower() == "true"
           root = Path("multi_marketplace/hf_daas_pipeline/datasets")
           manifest_path = root / "manifest.json"
           if not manifest_path.exists():
@@ -50,17 +65,34 @@ jobs:
               sys.exit(1)
 
           manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-          passed = [f for f in manifest.get("feeds", []) if f.get("status") == "PASS"]
-          print(f"Built {len(passed)}/{len(manifest.get('feeds', []))} passing Parquet datasets.")
+          all_feeds = manifest.get("feeds", [])
+          passed = [f for f in all_feeds if f.get("status") == "PASS"]
+          live_passed = [
+              f for f in passed
+              if f.get("kind") == "live" or (f.get("kind") is None and f.get("dataset_slug") != BENCHMARK_SLUG)
+          ]
+          print(f"Built {len(live_passed)} live + {len(passed) - len(live_passed)} benchmark ({len(passed)}/{len(all_feeds)} total) passing Parquet datasets.")
 
-          if not token:
-              print("::notice::HF_TOKEN secret is not configured in GitHub Repo Settings -> Secrets -> Actions. Built & verified Parquet feeds locally; skipping Hugging Face Hub push until HF_TOKEN is added.")
+          if len(live_passed) < MIN_LIVE_DATASETS:
+              print(f"::error::Only {len(live_passed)} live datasets passed build verification (minimum required: {MIN_LIVE_DATASETS}).")
+              sys.exit(1)
+
+          allow_skip = event_name == "pull_request" or (event_name == "workflow_dispatch" and dry_run)
+          if dry_run and event_name == "workflow_dispatch":
+              print("::notice::workflow_dispatch dry_run=true requested: verified local Parquet datasets and skipped Hugging Face Hub upload.")
               sys.exit(0)
+          if not token:
+              if allow_skip:
+                  print(f"::notice::HF_TOKEN not set on {event_name}; dry-run skip permitted after local Parquet verification.")
+                  sys.exit(0)
+              print(f"::error::HF_TOKEN secret is not configured on event '{event_name or 'unknown'}'. Refusing silent skip.")
+              sys.exit(1)
 
           api = HfApi(token=token)
 
           def _upload(feed):
               repo_id = f"{ns}/{feed['dataset_slug']}"
+              is_live = feed.get("kind") == "live" or (feed.get("kind") is None and feed.get("dataset_slug") != BENCHMARK_SLUG)
               last_exc = None
               for attempt in range(2):
                   try:
@@ -71,24 +103,33 @@ jobs:
                           repo_type="dataset",
                           commit_message=f"Daily Parquet sample refresh ({manifest['built_utc']})",
                       )
-                      return repo_id, True, None
+                      info = api.dataset_info(repo_id=repo_id)
+                      if not info or getattr(info, "id", "") != repo_id:
+                          raise RuntimeError(f"dataset_info verification mismatch for {repo_id}")
+                      siblings = {getattr(s, "rfilename", "") for s in (getattr(info, "siblings", None) or [])}
+                      if "data/train-00000-of-00001.parquet" not in siblings:
+                          raise RuntimeError(f"dataset_info missing Parquet file for {repo_id}")
+                      return repo_id, is_live, True, None
                   except Exception as exc:
                       last_exc = exc
                       if attempt == 0:
                           time.sleep(3)
-              return repo_id, False, last_exc
+              return repo_id, is_live, False, last_exc
 
-          uploaded, failed = 0, 0
+          uploaded, live_uploaded, failed = 0, 0, 0
           with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, max(1, len(passed)))) as pool:
-              for repo_id, ok, exc in pool.map(_upload, passed):
+              for repo_id, is_live, ok, exc in pool.map(_upload, passed):
                   if ok:
                       uploaded += 1
-                      print("UPLOADED:", repo_id)
+                      if is_live:
+                          live_uploaded += 1
+                      print("UPLOADED & VERIFIED:", repo_id)
                   else:
                       failed += 1
-                      print(f"::warning::Failed uploading {repo_id}: {exc}")
+                      print(f"::warning::Failed uploading/verifying {repo_id}: {exc}")
 
-          print(f"Summary: uploaded={uploaded}, failed={failed}")
-          if uploaded == 0 and passed:
+          print(f"Summary: uploaded={uploaded}, live_uploaded={live_uploaded}, failed={failed}")
+          if live_uploaded < MIN_LIVE_DATASETS:
+              print(f"::error::Uploaded & verified only {live_uploaded} live datasets (minimum required: {MIN_LIVE_DATASETS}).")
               sys.exit(1)
           PY

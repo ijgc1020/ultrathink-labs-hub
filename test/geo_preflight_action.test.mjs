@@ -14,74 +14,98 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
-function jsonResponse(body, status = 200) {
+function jsonResponse(body, status = 200, headers = { 'content-type': 'application/json; charset=utf-8' }) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8' },
+    headers,
   });
 }
 
-function makeMockFetch({ ucpRow = {}, euRow = {}, ucpStatus = 200, euStatus = 200, euThrows = false } = {}) {
+function makeMockFetch({
+  ucpRow = {},
+  euRow = {},
+  ucpStatus = 200,
+  euStatus = 200,
+  ucpHeaders,
+  euHeaders,
+  euThrows = false,
+  delayMs = 0,
+} = {}) {
   const calls = [];
-  const baseUcp = {
-    domain: 'eurocompliancestudio.com',
-    url: 'https://eurocompliancestudio.com',
-    http_status: 200,
-    agentic_commerce_score: 95,
-    has_ucp_manifest: true,
-    ucp_valid: true,
-    ucp_version: '2026-01-23',
-    has_llms_txt: true,
-    has_a2a_agent_card: true,
-    blocked_ai_bots: [],
-    partial: false,
-    unavailable: [],
-    ...ucpRow,
-  };
-  const baseEu = {
-    domain: 'eurocompliancestudio.com',
-    url: 'https://eurocompliancestudio.com',
-    http_status: 200,
-    compliance_score: 92,
-    partial: false,
-    unavailable: [],
-    bfsg_accessibility: {
-      has_html_lang: true,
-      images_total: 4,
-      images_missing_alt: 0,
-      has_accessibility_statement: true,
-    },
-    dsgvo_privacy: {
-      remote_google_fonts_detected: false,
-      html_trackers_detected: [],
-      has_impressum: true,
-      has_privacy_policy: true,
-    },
-    email_auth: {
-      has_dmarc: true,
-      has_spf: true,
-    },
-    ai_search_geo: {
-      has_llms_txt: true,
-      blocked_ai_bots: [],
-    },
-    findings: [],
-    ...euRow,
-  };
+  let inFlight = 0;
+  let maxInFlight = 0;
 
   const fetchImpl = async (url, opts) => {
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
     calls.push({ url, opts });
-    const parsed = new URL(url);
-    if (parsed.pathname === '/v1/ucp-audit') {
-      return jsonResponse({ count: 1, data: [baseUcp] }, ucpStatus);
+    try {
+      if (delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+      const parsed = new URL(url);
+      const targetOrigin = parsed.searchParams.get('url') || 'https://eurocompliancestudio.com';
+      const targetHost = new URL(targetOrigin).hostname.toLowerCase();
+      const targetDomain = targetHost.replace(/^www\./, '');
+      const baseUcp = {
+        domain: targetDomain,
+        url: targetOrigin,
+        http_status: 200,
+        agentic_commerce_score: 95,
+        has_ucp_manifest: true,
+        ucp_valid: true,
+        ucp_version: '2026-01-23',
+        has_llms_txt: true,
+        has_a2a_agent_card: true,
+        blocked_ai_bots: [],
+        partial: false,
+        unavailable: [],
+        ...ucpRow,
+      };
+      const baseEu = {
+        domain: targetDomain,
+        url: targetOrigin,
+        http_status: 200,
+        compliance_score: 92,
+        partial: false,
+        unavailable: [],
+        bfsg_accessibility: {
+          has_html_lang: true,
+          images_total: 4,
+          images_missing_alt: 0,
+          has_accessibility_statement: true,
+        },
+        dsgvo_privacy: {
+          remote_google_fonts_detected: false,
+          html_trackers_detected: [],
+          has_impressum: true,
+          has_privacy_policy: true,
+        },
+        email_auth: {
+          has_dmarc: true,
+          has_spf: true,
+        },
+        ai_search_geo: {
+          has_llms_txt: true,
+          blocked_ai_bots: [],
+        },
+        findings: [],
+        ...euRow,
+      };
+
+      if (parsed.pathname === '/v1/ucp-audit') {
+        return jsonResponse({ count: 1, data: [baseUcp] }, ucpStatus, ucpHeaders);
+      }
+      if (parsed.pathname === '/v1/eu-site-compliance') {
+        if (euThrows) throw new Error('simulated upstream timeout');
+        return jsonResponse({ count: 1, data: [baseEu] }, euStatus, euHeaders);
+      }
+      throw new Error(`Unexpected path: ${parsed.pathname}`);
+    } finally {
+      inFlight -= 1;
     }
-    if (parsed.pathname === '/v1/eu-site-compliance') {
-      if (euThrows) throw new Error('simulated upstream timeout');
-      return jsonResponse({ count: 1, data: [baseEu] }, euStatus);
-    }
-    throw new Error(`Unexpected path: ${parsed.pathname}`);
   };
-  return { fetchImpl, calls };
+  return { fetchImpl, calls, getMaxInFlight: () => maxInFlight };
 }
 
 test('action.yml defines required inputs, outputs and script entrypoint', () => {
@@ -181,7 +205,7 @@ test('min-geo-score gate fails CI only when threshold > 0 and score is below thr
   assert.equal(exactMatch.passed, true);
 });
 
-test('gracefully handles EU compliance outage while failing positive gate on partial UCP score', async () => {
+test('gracefully handles EU compliance outage while failing closed on partial UCP audit even at threshold 0', async () => {
   const { fetchImpl: euDownFetch } = makeMockFetch({ euThrows: true });
   const res = await runGeoPreflight({ domain: 'eurocompliancestudio.com', minGeoScore: '50', fetchImpl: euDownFetch });
   assert.equal(res.passed, true);
@@ -192,12 +216,70 @@ test('gracefully handles EU compliance outage while failing positive gate on par
     ucpRow: { partial: true, unavailable: ['robots.txt'], agentic_commerce_score: 60 },
   });
   const advPartial = await runGeoPreflight({ domain: 'eurocompliancestudio.com', minGeoScore: '0', fetchImpl: partialUcpFetch });
-  assert.equal(advPartial.passed, true);
+  assert.equal(advPartial.passed, false);
   assert.equal(advPartial.outputs.geo_score, '');
   assert.equal(advPartial.outputs.ai_crawlers_allowed, 'unknown');
+  assert.match(advPartial.markdown, /FAIL \(incomplete\/unverified audit\)/);
 
   const strictPartial = await runGeoPreflight({ domain: 'eurocompliancestudio.com', minGeoScore: '10', fetchImpl: partialUcpFetch });
   assert.equal(strictPartial.passed, false);
+});
+
+test('fails closed on missing Content-Type, mismatched domain/origin, and invalid http_status', async () => {
+  const { fetchImpl: missingCtFetch } = makeMockFetch({ ucpHeaders: {} });
+  await assert.rejects(
+    () => runGeoPreflight({ domain: 'eurocompliancestudio.com', fetchImpl: missingCtFetch }),
+    (err) => err instanceof PreflightError && /non-JSON/i.test(err.message),
+  );
+
+  const { fetchImpl: wrongDomainFetch } = makeMockFetch({ ucpRow: { domain: 'other-site.example' } });
+  await assert.rejects(
+    () => runGeoPreflight({ domain: 'eurocompliancestudio.com', fetchImpl: wrongDomainFetch }),
+    (err) => err instanceof PreflightError && /mismatched domain/i.test(err.message),
+  );
+
+  const { fetchImpl: wrongOriginFetch } = makeMockFetch({ ucpRow: { url: 'https://www.eurocompliancestudio.com' } });
+  await assert.rejects(
+    () => runGeoPreflight({ domain: 'eurocompliancestudio.com', fetchImpl: wrongOriginFetch }),
+    (err) => err instanceof PreflightError && /mismatched origin/i.test(err.message),
+  );
+
+  const { fetchImpl: badHttpStatusFetch } = makeMockFetch({ ucpRow: { http_status: 502 } });
+  await assert.rejects(
+    () => runGeoPreflight({ domain: 'eurocompliancestudio.com', fetchImpl: badHttpStatusFetch }),
+    (err) => err instanceof PreflightError && /HTTP 502/i.test(err.message),
+  );
+
+  // HTTP 404 is a valid missing-UCP observation when has_ucp_manifest is false.
+  const { fetchImpl: missingUcpOkFetch } = makeMockFetch({
+    ucpRow: { http_status: 404, has_ucp_manifest: false, ucp_valid: false, agentic_commerce_score: 40 },
+  });
+  const ok404 = await runGeoPreflight({ domain: 'eurocompliancestudio.com', minGeoScore: '0', fetchImpl: missingUcpOkFetch });
+  assert.equal(ok404.passed, true);
+  assert.equal(ok404.outputs.geo_score, '40');
+
+  // HTTP 404 with ucp_valid: true (even when has_ucp_manifest is omitted) MUST fail closed as inconsistent.
+  const { fetchImpl: inconsistent404Fetch } = makeMockFetch({
+    ucpRow: { http_status: 404, has_ucp_manifest: undefined, ucp_valid: true, agentic_commerce_score: 50 },
+  });
+  await assert.rejects(
+    () => runGeoPreflight({ domain: 'eurocompliancestudio.com', fetchImpl: inconsistent404Fetch }),
+    (err) => err instanceof PreflightError && /inconsistent/i.test(err.message),
+  );
+});
+
+test('runs /v1/ucp-audit and /v1/eu-site-compliance sequentially (maxInFlight === 1)', async () => {
+  const { fetchImpl, calls, getMaxInFlight } = makeMockFetch({ delayMs: 25 });
+  const result = await runGeoPreflight({
+    domain: 'eurocompliancestudio.com',
+    minGeoScore: '0',
+    fetchImpl,
+  });
+  assert.equal(result.passed, true);
+  assert.equal(calls.length, 2);
+  assert.equal(new URL(calls[0].url).pathname, '/v1/ucp-audit');
+  assert.equal(new URL(calls[1].url).pathname, '/v1/eu-site-compliance');
+  assert.equal(getMaxInFlight(), 1);
 });
 
 test('input validation rejects unsafe domains, private hosts, credentials and invalid thresholds', async () => {

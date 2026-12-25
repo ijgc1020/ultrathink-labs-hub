@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import os
 import re
@@ -57,11 +58,77 @@ def _gunzip_bounded(raw: bytes, limit: int) -> bytes:
     return bytes(out)
 
 
-def _assert_https(url: str) -> str:
+class _BlockedUrlError(ValueError):
+    """Raised when a URL or redirect violates HTTPS/public-host security policy."""
+
+
+_BLOCKED_HOST_SUFFIXES = (
+    ".localhost", ".local", ".internal", ".lan", ".arpa", ".metadata.goog",
+    ".nip.io", ".sslip.io", ".xip.io", ".localtest.me", ".lvh.me", ".vcap.me",
+)
+_BLOCKED_HOSTS = frozenset({
+    "localhost", "metadata.google.internal", "metadata.goog",
+    "localtest.me", "lvh.me", "vcap.me",
+})
+_CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
+
+
+def _assert_https(url: str, allowed_hosts: frozenset[str] | None = None) -> str:
+    if not isinstance(url, str) or not url or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in url):
+        raise _BlockedUrlError("Blocked invalid URL.")
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme != "https" or not parsed.netloc:
-        raise ValueError(f"Blocked non-HTTPS URL scheme: {parsed.scheme!r}")
+        raise _BlockedUrlError(f"Blocked non-HTTPS URL scheme: {parsed.scheme!r}")
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+        raise _BlockedUrlError("Blocked URL with embedded credentials.")
+    try:
+        port = parsed.port
+    except ValueError:
+        raise _BlockedUrlError("Blocked URL with invalid port.") from None
+    if port not in (None, 443):
+        raise _BlockedUrlError(f"Blocked non-standard HTTPS port: {port}")
+    host = (parsed.hostname or "").rstrip(".").lower()
+    if not host or host in _BLOCKED_HOSTS or host.endswith(_BLOCKED_HOST_SUFFIXES):
+        raise _BlockedUrlError(f"Blocked disallowed host: {host!r}")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        last_label = host.rsplit(".", 1)[-1]
+        if re.fullmatch(r"(?:\d+|0x[0-9a-f]+)", last_label):
+            raise _BlockedUrlError(f"Blocked non-canonical numeric host: {host!r}") from None
+    else:
+        candidates = [ip]
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            candidates.append(ip.ipv4_mapped)
+        for addr in candidates:
+            if (addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_multicast
+                    or addr.is_reserved or addr.is_unspecified
+                    or (isinstance(addr, ipaddress.IPv4Address) and addr in _CGNAT_NET)):
+                raise _BlockedUrlError(f"Blocked non-public IP address: {host!r}")
+    if allowed_hosts is not None and host not in allowed_hosts:
+        raise _BlockedUrlError(f"Blocked host outside allowlist: {host!r}")
     return url
+
+
+class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def __init__(self, allowed_hosts: frozenset[str] | None = None):
+        super().__init__()
+        self.allowed_hosts = allowed_hosts
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urljoin(req.full_url, newurl)
+        try:
+            _assert_https(target, allowed_hosts=self.allowed_hosts)
+        except Exception:
+            if fp is not None:
+                fp.close()
+            raise
+        return super().redirect_request(req, fp, code, msg, headers, target)
+
+
+def _open_https(req: urllib.request.Request, timeout: int, allowed_hosts: frozenset[str] | None = None):
+    opener = urllib.request.build_opener(_HttpsOnlyRedirectHandler(allowed_hosts=allowed_hosts))
+    return opener.open(req, timeout=timeout)
 
 
 def _fetch(req, limit: int = 8_000_000):
@@ -70,15 +137,24 @@ def _fetch(req, limit: int = 8_000_000):
         req.add_header("Accept-Encoding", "gzip, identity")
     for attempt in range(2):
         try:
-            with urllib.request.urlopen(req, timeout=20) as response:  # nosec B310
+            with _open_https(req, timeout=20) as response:
                 final_url = response.geturl() if hasattr(response, "geturl") else req.full_url
                 if isinstance(final_url, str) and final_url:
                     _assert_https(final_url)
+                status = getattr(response, "status", None)
+                if status is None and hasattr(response, "getcode"):
+                    status = response.getcode()
+                resp_headers = getattr(response, "headers", None) or {}
+                if status != 200 or resp_headers.get("Content-Range"):
+                    raise ValueError(f"Portal returned unexpected or partial response (status={status}).")
                 raw = response.read(limit + 1)
                 if len(raw) > limit:
                     raise ValueError("Portal response exceeded safe size limit.")
-                if response.headers.get("Content-Encoding", "").lower() == "gzip":
+                encoding = str(resp_headers.get("Content-Encoding", "") or "").strip().lower()
+                if encoding in ("gzip", "x-gzip"):
                     raw = _gunzip_bounded(raw, limit)
+                elif encoding not in ("", "identity"):
+                    raise ValueError(f"Unsupported portal Content-Encoding: {encoding!r}")
                 return json.loads(raw.decode('utf8'))
         except urllib.error.HTTPError as exc:
             code = exc.code

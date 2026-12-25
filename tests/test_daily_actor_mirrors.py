@@ -174,15 +174,20 @@ class DailyFeedRegression(unittest.TestCase):
                 self.assertEqual(res['rows'], 0)
                 self.assertIn('disk full', res['error'])
 
-                # 2. NaN value rejected by allow_nan=False returns structured ERROR receipt.
-                with patch.object(feeds, 'OUT_DIR', out_dir), \
-                     patch.object(feeds, 'load_actor_module', return_value=SimpleNamespace(collect_records=lambda cfg: [{'id': float('nan')}])), \
-                     patch.object(feeds, 'normalize_for_parquet', return_value=FakeFrame([{'id': float('nan')}])), \
-                     redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
-                    res_nan = feeds._run_one_feed(feed, '2026-12-19T00:00:00Z')
-                self.assertEqual(res_nan['status'], 'ERROR')
-                self.assertEqual(res_nan['rows'], 0)
-                self.assertIn('nan', res_nan['error'].lower())
+                # 2. NaN/Inf scalar rejected by allow_nan=False BEFORE writing Parquet to disk.
+                pq_file = out_dir / feed['dataset_slug'] / 'data' / 'train-00000-of-00001.parquet'
+                if pq_file.exists():
+                    pq_file.unlink()
+                for bad_val in (float('nan'), float('inf')):
+                    with patch.object(feeds, 'OUT_DIR', out_dir), \
+                         patch.object(feeds, 'load_actor_module', return_value=SimpleNamespace(collect_records=lambda cfg, v=bad_val: [{'id': v}])), \
+                         patch.object(feeds, 'normalize_for_parquet', return_value=FakeFrame([{'id': bad_val}])), \
+                         redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
+                        res_nan = feeds._run_one_feed(feed, '2026-12-19T00:00:00Z')
+                    self.assertEqual(res_nan['status'], 'ERROR')
+                    self.assertEqual(res_nan['rows'], 0)
+                    self.assertFalse(pq_file.exists(), 'Parquet file must not be written before NaN/Inf validation')
+                self.assertIn('out of range', res_nan['error'].lower())
 
                 # 3. Parquet row-count mismatch returns structured ERROR receipt.
                 with patch.object(feeds, 'OUT_DIR', out_dir), \
@@ -195,20 +200,77 @@ class DailyFeedRegression(unittest.TestCase):
                 self.assertEqual(res_mismatch['rows'], 0)
                 self.assertIn('Parquet row mismatch', res_mismatch['error'])
 
+                # 4. Under --allow-partial, 0/9 live feeds passing MUST exit non-zero even if static benchmark passes!
+                bench_ok = {
+                    'dataset_slug': feeds.BENCHMARK_SLUG,
+                    'actor_slug': 'global-ucp-a2a-benchmark',
+                    'kind': 'benchmark',
+                    'rows': 100,
+                    'complete_count': 100,
+                    'status': 'PASS',
+                }
+                with patch.object(feeds, 'OUT_DIR', out_dir), \
+                     patch.object(feeds, 'load_actor_module', side_effect=RuntimeError('all live sources down')), \
+                     patch.object(feeds, 'build_benchmark', return_value=dict(bench_ok)), \
+                     redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()), \
+                     self.assertRaises(SystemExit) as err_all_down:
+                    feeds.main(['--allow-partial'])
+                self.assertEqual(err_all_down.exception.code, 1)
+                manifest_down = json.loads((out_dir / 'manifest.json').read_text('utf-8'))
+                self.assertEqual(manifest_down['live_passed'], 0)
+                self.assertEqual(manifest_down['live_total'], len(FEEDS))
+                self.assertEqual(manifest_down['benchmark_status'], 'PASS')
+
+                # 5. Under --allow-partial (default min 7), 6/9 live feeds fails, while 7/9 live feeds succeeds.
+                passing_slugs_6 = {f['actor_slug'] for f in FEEDS[:6]}
+                passing_slugs_7 = {f['actor_slug'] for f in FEEDS[:7]}
+
+                def make_loader(ok_slugs):
+                    def _load(slug):
+                        if slug in ok_slugs:
+                            return SimpleNamespace(collect_records=lambda cfg: [{'id': slug}])
+                        raise RuntimeError(f'{slug} outage')
+                    return _load
+
+                with patch.object(feeds, 'OUT_DIR', out_dir), \
+                     patch.object(feeds, 'load_actor_module', side_effect=make_loader(passing_slugs_6)), \
+                     patch.object(feeds, 'normalize_for_parquet', side_effect=lambda rows: FakeFrame(rows)), \
+                     patch.object(feeds.pq, 'read_table', return_value=SimpleNamespace(num_rows=1, schema=[SimpleNamespace(name='id', type='string')])), \
+                     patch.object(feeds, 'build_benchmark', return_value=dict(bench_ok)), \
+                     redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()), \
+                     self.assertRaises(SystemExit) as err_six:
+                    feeds.main(['--allow-partial'])
+                self.assertEqual(err_six.exception.code, 1)
+
+                with patch.object(feeds, 'OUT_DIR', out_dir), \
+                     patch.object(feeds, 'load_actor_module', side_effect=make_loader(passing_slugs_7)), \
+                     patch.object(feeds, 'normalize_for_parquet', side_effect=lambda rows: FakeFrame(rows)), \
+                     patch.object(feeds.pq, 'read_table', return_value=SimpleNamespace(num_rows=1, schema=[SimpleNamespace(name='id', type='string')])), \
+                     patch.object(feeds, 'build_benchmark', return_value=dict(bench_ok)), \
+                     redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
+                    feeds.main(['--allow-partial'])
+                manifest_seven = json.loads((out_dir / 'manifest.json').read_text('utf-8'))
+                self.assertEqual(manifest_seven['live_passed'], 7)
+
     def test_gzip_and_corrupt_gzip_degradation_for_defi_and_kalshi(self):
-        def fake_resp(body: bytes, encoding: str = 'gzip'):
+        def fake_resp(body: bytes, encoding: str = 'gzip', url: str = 'https://api.morpho.org/graphql'):
             hdrs = Message()
             if encoding:
                 hdrs['Content-Encoding'] = encoding
             resp = Mock()
+            resp.status = 200
+            resp.getcode = Mock(return_value=200)
+            resp.geturl = Mock(return_value=url)
             resp.headers = hdrs
             resp.read.side_effect = io.BytesIO(body).read
             resp.__enter__ = Mock(return_value=resp)
             resp.__exit__ = Mock(return_value=False)
             return resp
 
-        # 1. defi-liquidation-radar: valid gzip works; corrupt gzip raises ValueError("invalid gzip stream") and degrades to RuntimeError
+        # 1. defi-liquidation-radar: migrated to api.morpho.org/graphql (live probe 2026-12-25 verified
+        #    identical schema to blue-api.morpho.org/graphql); valid gzip works; corrupt gzip degrades cleanly.
         defi, defi_cfg = load('defi-liquidation-radar')
+        self.assertEqual(defi.MORPHO, 'https://api.morpho.org/graphql')
         valid_pos = {
             'data': {
                 'marketPositions': {
@@ -228,14 +290,14 @@ class DailyFeedRegression(unittest.TestCase):
                 }
             }
         }
-        with patch('urllib.request.urlopen', return_value=fake_resp(gzip.compress(json.dumps(valid_pos).encode()))):
+        with patch('urllib.request.OpenerDirector.open', return_value=fake_resp(gzip.compress(json.dumps(valid_pos).encode()))):
             rows = defi.collect_records(defi_cfg)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]['chain_id'], 8453)
 
-        with patch('urllib.request.urlopen', return_value=fake_resp(b'corrupt-gzip')):
+        with patch('urllib.request.OpenerDirector.open', return_value=fake_resp(b'corrupt-gzip')):
             with self.assertRaisesRegex(ValueError, 'invalid gzip stream'):
-                defi.request_text('https://blue-api.morpho.org/graphql', {'query': '{}'})
+                defi.request_text('https://api.morpho.org/graphql', {'query': '{}'})
             with self.assertRaisesRegex(RuntimeError, 'Morpho request failed'):
                 defi.collect_records(defi_cfg)
 
@@ -249,22 +311,23 @@ class DailyFeedRegression(unittest.TestCase):
         }]}
         series_ok = {'series': {'fee_type': 'quadratic'}}
         book_ok = {'orderbook_fp': {'yes_dollars': [[0.48, 250]], 'no_dollars': [[0.49, 250]]}}
-        with patch('urllib.request.urlopen', side_effect=[
-            fake_resp(gzip.compress(json.dumps(prog_page).encode())),
-            fake_resp(gzip.compress(json.dumps(series_ok).encode())),
-            fake_resp(gzip.compress(json.dumps(book_ok).encode())),
+        kalshi_url = 'https://external-api.kalshi.com/trade-api/v2/series/SAMPLEGZ'
+        with patch('urllib.request.OpenerDirector.open', side_effect=[
+            fake_resp(gzip.compress(json.dumps(prog_page).encode()), url=kalshi_url),
+            fake_resp(gzip.compress(json.dumps(series_ok).encode()), url=kalshi_url),
+            fake_resp(gzip.compress(json.dumps(book_ok).encode()), url=kalshi_url),
         ]):
             krows = kalshi.collect_records(kalshi_cfg)
         self.assertEqual(len(krows), 1)
         self.assertEqual(krows[0]['ticker'], 'SAMPLE-GZ')
 
-        with patch('urllib.request.urlopen', return_value=fake_resp(b'corrupt-gzip')):
+        with patch('urllib.request.OpenerDirector.open', return_value=fake_resp(b'corrupt-gzip', url=kalshi_url)):
             with self.assertRaisesRegex(ValueError, 'invalid gzip stream'):
-                kalshi.request_text('https://external-api.kalshi.com/trade-api/v2/series/SAMPLEGZ')
+                kalshi.request_text(kalshi_url)
 
-        with patch('urllib.request.urlopen', side_effect=[
-            fake_resp(gzip.compress(json.dumps(prog_page).encode())),
-            fake_resp(b'corrupt-gzip'),
+        with patch('urllib.request.OpenerDirector.open', side_effect=[
+            fake_resp(gzip.compress(json.dumps(prog_page).encode()), url=kalshi_url),
+            fake_resp(b'corrupt-gzip', url=kalshi_url),
         ]):
             with self.assertRaisesRegex(RuntimeError, 'Incomplete source coverage'):
                 kalshi.collect_records(kalshi_cfg)

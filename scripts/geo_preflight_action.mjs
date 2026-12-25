@@ -78,7 +78,7 @@ async function readBoundedText(response, maxBytes = MAX_RESPONSE_BYTES) {
     const chunks = [];
     let total = 0;
     for await (const chunk of response.body) {
-      const buf = typeof chunk === 'string' ? Buffer.from(chunk) : Buffer.from(chunk);
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       total += buf.byteLength;
       if (total > maxBytes) {
         throw new PreflightError('Gateway response exceeded the 256 KiB safety limit.');
@@ -114,8 +114,8 @@ export async function fetchJsonBounded(url, { fetchImpl = globalThis.fetch, time
     response.body?.cancel?.().catch?.(() => {});
     throw new PreflightError(`Gateway returned HTTP ${response.status} for ${new URL(url).pathname}.`);
   }
-  const contentType = response.headers?.get?.('content-type') || '';
-  if (contentType && !/^application\/json(?:;|$)/i.test(contentType)) {
+  const contentType = (response.headers?.get?.('content-type') || '').trim();
+  if (!contentType || !/^application\/json(?:;|\s|$)/i.test(contentType)) {
     response.body?.cancel?.().catch?.(() => {});
     throw new PreflightError('Gateway returned a non-JSON response.');
   }
@@ -127,7 +127,7 @@ export async function fetchJsonBounded(url, { fetchImpl = globalThis.fetch, time
   }
 }
 
-export function parseUcpPayload(payload) {
+export function parseUcpPayload(payload, target = null) {
   const row = payload?.data?.[0];
   if (!Array.isArray(payload?.data) || payload.data.length !== 1 || !row || typeof row !== 'object') {
     throw new PreflightError('Gateway returned an invalid UCP/GEO audit envelope.');
@@ -136,6 +136,44 @@ export function parseUcpPayload(payload) {
     if (record.error || record.blocked_ssrf) {
       throw new PreflightError('The UCP/GEO audit could not inspect the target origin.');
     }
+    if (
+      (record.partial !== undefined && typeof record.partial !== 'boolean') ||
+      (record.unavailable !== undefined && !Array.isArray(record.unavailable))
+    ) {
+      throw new PreflightError('Gateway returned an invalid UCP/GEO audit envelope.');
+    }
+  }
+  if (target) {
+    if (typeof row.domain !== 'string' || row.domain.toLowerCase() !== target.domain) {
+      throw new PreflightError('Gateway returned a UCP/GEO audit for a mismatched domain.');
+    }
+    if (typeof row.url !== 'string') {
+      throw new PreflightError('Gateway returned a UCP/GEO audit with a missing URL.');
+    }
+    let rowOrigin;
+    try {
+      rowOrigin = new URL(row.url).origin.toLowerCase();
+    } catch {
+      throw new PreflightError('Gateway returned a UCP/GEO audit with an invalid URL.');
+    }
+    if (rowOrigin !== target.origin) {
+      throw new PreflightError('Gateway returned a UCP/GEO audit for a mismatched origin.');
+    }
+  }
+  const httpStatus = row.http_status;
+  if (!Number.isInteger(httpStatus)) {
+    throw new PreflightError('Gateway returned an invalid UCP/GEO audit HTTP status.');
+  }
+  // A missing UCP file (404/410) is a valid observation; failure to reach the origin is not.
+  const missingUcp = httpStatus === 404 || httpStatus === 410;
+  if (!missingUcp && (httpStatus < 200 || httpStatus > 299)) {
+    throw new PreflightError(`Could not verify the target origin (HTTP ${httpStatus}). Retry the preflight.`);
+  }
+  if (
+    (missingUcp && (row.has_ucp_manifest === true || row.ucp_valid === true)) ||
+    (row.ucp_valid === true && row.has_ucp_manifest !== true)
+  ) {
+    throw new PreflightError('Gateway returned an inconsistent UCP/GEO audit envelope.');
   }
   const unavailable = [
     ...(Array.isArray(payload.unavailable) ? payload.unavailable : []),
@@ -164,6 +202,7 @@ export function parseUcpPayload(payload) {
   return {
     partial,
     unavailable,
+    httpStatus,
     geoScore,
     hasLlmsTxt,
     hasUcp,
@@ -174,13 +213,29 @@ export function parseUcpPayload(payload) {
   };
 }
 
-export function parseEuPayload(payload) {
+export function parseEuPayload(payload, target = null) {
   const row = payload?.data?.[0];
   if (!Array.isArray(payload?.data) || payload.data.length !== 1 || !row || typeof row !== 'object') {
     return { available: false, reason: 'Invalid EU compliance payload' };
   }
   if (payload.error || row.error || payload.blocked_ssrf || row.blocked_ssrf) {
     return { available: false, reason: 'Target page unavailable for EU compliance scan' };
+  }
+  if (target) {
+    if (typeof row.domain === 'string' && row.domain.toLowerCase() !== target.domain) {
+      return { available: false, reason: 'Mismatched domain in EU compliance payload' };
+    }
+    if (typeof row.url === 'string') {
+      let rowOrigin;
+      try {
+        rowOrigin = new URL(row.url).origin.toLowerCase();
+      } catch {
+        return { available: false, reason: 'Invalid URL in EU compliance payload' };
+      }
+      if (rowOrigin !== target.origin) {
+        return { available: false, reason: 'Mismatched origin in EU compliance payload' };
+      }
+    }
   }
   const unavailable = [
     ...(Array.isArray(payload.unavailable) ? payload.unavailable : []),
@@ -232,9 +287,12 @@ export function formatSummaryMarkdown({ target, peer, ucp, eu, minGeoScore, pass
   const reportUrl = target.host === target.domain
     ? `${STUDIO_BASE}/audit/${target.domain}`
     : `${STUDIO_BASE}/ucp-validator?url=${encodeURIComponent(target.origin)}`;
-  const gateText = minGeoScore > 0
-    ? (passed ? `PASS (>= ${minGeoScore}/100)` : `FAIL (< ${minGeoScore}/100)`)
-    : 'Advisory (threshold 0)';
+  const incomplete = Boolean(ucp.partial || ucp.geoScore === null);
+  const gateText = incomplete
+    ? 'FAIL (incomplete/unverified audit)'
+    : minGeoScore > 0
+      ? (passed ? `PASS (>= ${minGeoScore}/100)` : `FAIL (< ${minGeoScore}/100)`)
+      : 'Advisory (threshold 0)';
   const scoreCell = ucp.geoScore === null ? 'Incomplete / Unverified' : `**${ucp.geoScore}/100**`;
   const ucpLabel = fmtBool(ucp.hasUcp, 'Valid', 'Missing') + (ucp.ucpVersion ? ` (${ucp.ucpVersion})` : '');
 
@@ -308,21 +366,24 @@ export async function runGeoPreflight({
   const euUrl = new URL('/v1/eu-site-compliance', gatewayBase);
   euUrl.searchParams.set('url', target.origin);
 
-  const [ucpSettled, euSettled] = await Promise.allSettled([
-    fetchJsonBounded(ucpUrl.toString(), { fetchImpl, timeoutMs }),
-    fetchJsonBounded(euUrl.toString(), { fetchImpl, timeoutMs }),
-  ]);
-
-  if (ucpSettled.status !== 'fulfilled') {
-    throw ucpSettled.reason instanceof PreflightError
-      ? ucpSettled.reason
+  // Execute audits sequentially so target storefronts are not hit with concurrent scan bursts.
+  let ucpPayload;
+  try {
+    ucpPayload = await fetchJsonBounded(ucpUrl.toString(), { fetchImpl, timeoutMs });
+  } catch (err) {
+    throw err instanceof PreflightError
+      ? err
       : new PreflightError('UCP/GEO audit request failed.');
   }
+  const ucp = parseUcpPayload(ucpPayload, target);
 
-  const ucp = parseUcpPayload(ucpSettled.value);
-  const eu = euSettled.status === 'fulfilled'
-    ? parseEuPayload(euSettled.value)
-    : { available: false, reason: 'EU compliance endpoint unavailable' };
+  let eu;
+  try {
+    const euPayload = await fetchJsonBounded(euUrl.toString(), { fetchImpl, timeoutMs });
+    eu = parseEuPayload(euPayload, target);
+  } catch {
+    eu = { available: false, reason: 'EU compliance endpoint unavailable' };
+  }
 
   const effectiveLlms = ucp.hasLlmsTxt !== null
     ? ucp.hasLlmsTxt
@@ -335,7 +396,9 @@ export async function runGeoPreflight({
     ai_crawlers_allowed: ucp.aiCrawlersAllowed === null ? 'unknown' : String(ucp.aiCrawlersAllowed),
   };
 
-  const passed = threshold === 0 ? true : (ucp.geoScore !== null && ucp.geoScore >= threshold);
+  // Incomplete/partial audits fail closed even when min-geo-score === 0 (matching gateway/action.yml).
+  const incomplete = ucp.partial || ucp.geoScore === null;
+  const passed = !incomplete && (threshold === 0 || ucp.geoScore >= threshold);
   const markdown = formatSummaryMarkdown({ target, peer, ucp, eu, minGeoScore: threshold, passed });
 
   if (githubOutputPath) {
@@ -359,8 +422,11 @@ async function main() {
   });
   console.log(result.markdown);
   if (!result.passed) {
-    const scoreText = result.ucp.geoScore === null ? 'incomplete/unverified' : `${result.ucp.geoScore}/100`;
-    console.error(`::error::GEO/UCP score (${scoreText}) is below min-geo-score (${result.threshold}).`);
+    if (result.ucp.partial || result.ucp.geoScore === null) {
+      console.error('::error::Could not verify the site. One or more discovery files were unavailable (incomplete audit).');
+    } else {
+      console.error(`::error::GEO/UCP score (${result.ucp.geoScore}/100) is below min-geo-score (${result.threshold}).`);
+    }
     process.exitCode = 1;
   }
 }

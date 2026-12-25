@@ -13,7 +13,7 @@ inputs:
     required: false
     default: ''
   min-geo-score:
-    description: 'Optional numeric GEO/UCP score threshold (0-100). Default 0 is advisory; CI fails only when min-geo-score > 0 and score is below threshold.'
+    description: 'Optional numeric GEO/UCP score threshold (0-100). Default 0 is advisory; incomplete audits always fail.'
     required: false
     default: '0'
 outputs:

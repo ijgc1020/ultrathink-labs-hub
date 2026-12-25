@@ -123,12 +123,159 @@ class RecallCases(Offline):
             ('openfda-drug-device-recalls', lambda m, u: m._request(u)),
             ('taiwan-semiconductor-monthly-revenue', lambda m, u: m.request_text(u)),
         ]
-        bad_urls = ['file:///etc/passwd', 'http://example.com/data.json', 'ftp://example.com/a', 'https://']
+        bad_urls = [
+            'file:///etc/passwd',
+            'http://example.com/data.json',
+            'ftp://example.com/a',
+            'https://',
+            'https://user:pass@example.com/data.json',
+            'https://localhost/secret',
+            'https://service.local/secret',
+            'https://metadata.google.internal/computeMetadata/v1/',
+            'https://127.0.0.1/admin',
+            'https://10.0.0.1/internal',
+            'https://172.16.0.1/internal',
+            'https://192.168.1.1/internal',
+            'https://169.254.169.254/latest/meta-data',
+            'https://[::1]/admin',
+            'https://[fc00::1]/internal',
+            'https://[fe80::1]/link',
+        ]
         for slug, invoke in actor_callers:
             mod = load(slug)
             for bad_url in bad_urls:
                 with self.subTest(actor=slug, url=bad_url), self.assertRaises(ValueError):
                     invoke(mod, bad_url)
+
+    def test_all_actors_block_unsafe_redirects_before_second_socket_open(self):
+        import urllib.request
+        import urllib.response
+
+        actor_callers = [
+            ('ats-direct-jobs-api', lambda m, u: m.get_json(u)),
+            ('biotech-fda-catalyst-radar', lambda m, u: m._request(u)),
+            ('defi-liquidation-radar', lambda m, u: m.request_text(u)),
+            ('eu-ctis-global-recalls-radar', lambda m, u: m._get(u)),
+            ('eu-latam-kyb-company-registry', lambda m, u: m._request(u)),
+            ('eu-ted-procurement-tenders', lambda m, u: m._fetch(urllib.request.Request(u))),
+            ('kalshi-lip-intelligence', lambda m, u: m.request_text(u)),
+            ('openfda-drug-device-recalls', lambda m, u: m._request(u)),
+            ('taiwan-semiconductor-monthly-revenue', lambda m, u: m.request_text(u)),
+        ]
+        redirect_targets = [
+            'http://169.254.169.254/latest/meta-data',
+            'http://127.0.0.1/',
+            'https://169.254.169.254/latest/meta-data',
+            'https://127.0.0.1/',
+            'https://metadata.google.internal/computeMetadata/v1/',
+            'https://[::1]/',
+            'https://user:pass@example.com/secret',
+            'https://127.0.0.1.nip.io/',
+            'https://169.254.169.254.sslip.io/',
+            'https://localtest.me/',
+            'https://app.lvh.me/',
+            'https://x.vcap.me/',
+            'https://example.com:8443/internal',
+        ]
+        for slug, invoke in actor_callers:
+            mod = load(slug)
+            for location in redirect_targets:
+                with self.subTest(actor=slug, location=location):
+                    opened_urls = []
+                    closed_streams = []
+
+                    def fake_https_open(handler_self, req, _loc=location, _opened=opened_urls, _closed=closed_streams):
+                        _opened.append(req.full_url)
+                        hdrs = Message()
+                        hdrs['Location'] = _loc
+                        stream = io.BytesIO(b'')
+                        _closed.append(stream)
+                        resp = urllib.response.addinfourl(stream, hdrs, req.full_url, code=302)
+                        resp.msg = 'Found'
+                        return resp
+
+                    def forbid_http_open(handler_self, req, _opened=opened_urls):
+                        _opened.append(req.full_url)
+                        raise AssertionError(f'Redirect followed over HTTP to {req.full_url}')
+
+                    with patch.object(urllib.request.HTTPSHandler, 'https_open', fake_https_open), \
+                         patch.object(urllib.request.HTTPHandler, 'http_open', forbid_http_open):
+                        with self.assertRaises(ValueError):
+                            invoke(mod, 'https://example.com/api/data')
+                    self.assertEqual(len(opened_urls), 1, f'{slug} opened a second socket for {location}: {opened_urls}')
+                    self.assertTrue(closed_streams[0].closed, f'{slug} leaked 302 stream for {location}')
+
+    def test_all_actors_enforce_200_reject_content_range_and_close_httperror(self):
+        import urllib.error
+        import urllib.request
+
+        actor_specs = [
+            ('ats-direct-jobs-api', lambda m, u: m.get_json(u), ValueError),
+            ('biotech-fda-catalyst-radar', lambda m, u: m._request(u), RuntimeError),
+            ('defi-liquidation-radar', lambda m, u: m.request_text(u), RuntimeError),
+            ('eu-ctis-global-recalls-radar', lambda m, u: m._get(u), ValueError),
+            ('eu-latam-kyb-company-registry', lambda m, u: m._request(u), RuntimeError),
+            ('eu-ted-procurement-tenders', lambda m, u: m._fetch(urllib.request.Request(u)), ValueError),
+            ('kalshi-lip-intelligence', lambda m, u: m.request_text(u), RuntimeError),
+            ('openfda-drug-device-recalls', lambda m, u: m._request(u), RuntimeError),
+            ('taiwan-semiconductor-monthly-revenue', lambda m, u: m.request_text(u), RuntimeError),
+        ]
+
+        def make_resp(status=200, body=b'{}', headers=None):
+            hdrs = Message()
+            for k, v in (headers or {}).items():
+                hdrs[k] = v
+            resp = Mock()
+            resp.status = status
+            resp.getcode = Mock(return_value=status)
+            resp.geturl = Mock(return_value='https://example.com/api/data')
+            resp.headers = hdrs
+            resp.read.side_effect = io.BytesIO(body).read
+            resp.__enter__ = Mock(return_value=resp)
+            resp.__exit__ = Mock(return_value=False)
+            return resp
+
+        for slug, invoke, exc_type in actor_specs:
+            mod = load(slug)
+            with self.subTest(actor=slug, case='204'):
+                with patch.object(urllib.request.OpenerDirector, 'open', return_value=make_resp(status=204, body=b'')):
+                    with self.assertRaises(exc_type):
+                        invoke(mod, 'https://example.com/api/data')
+            with self.subTest(actor=slug, case='206-content-range'):
+                with patch.object(
+                    urllib.request.OpenerDirector,
+                    'open',
+                    return_value=make_resp(status=206, body=b'{}', headers={'Content-Range': 'bytes 0-1/10'}),
+                ):
+                    with self.assertRaises(exc_type):
+                        invoke(mod, 'https://example.com/api/data')
+            with self.subTest(actor=slug, case='200-content-range'):
+                with patch.object(
+                    urllib.request.OpenerDirector,
+                    'open',
+                    return_value=make_resp(status=200, body=b'{}', headers={'Content-Range': 'bytes 0-1/10'}),
+                ):
+                    with self.assertRaises(exc_type):
+                        invoke(mod, 'https://example.com/api/data')
+            with self.subTest(actor=slug, case='httperror-closed'):
+                fp = io.BytesIO(b'error')
+                http_err = urllib.error.HTTPError('https://example.com/api/data', 400, 'Bad Request', Message(), fp)
+                with patch.object(urllib.request.OpenerDirector, 'open', side_effect=http_err):
+                    with self.assertRaises((urllib.error.HTTPError, RuntimeError)):
+                        invoke(mod, 'https://example.com/api/data')
+                self.assertTrue(fp.closed, f'{slug} did not close HTTPError body stream')
+
+        # Bounded gzip protection on eu-ctis-global-recalls-radar against zip bomb (>8 MB decompressed)
+        ctis = load('eu-ctis-global-recalls-radar')
+        bomb = gzip.compress(b'0' * (8_000_000 + 4096))
+        self.assertLess(len(bomb), 100_000)
+        with patch.object(
+            urllib.request.OpenerDirector,
+            'open',
+            return_value=make_resp(status=200, body=bomb, headers={'Content-Encoding': 'gzip'}),
+        ):
+            with self.assertRaisesRegex(ValueError, '8 MB'):
+                ctis._get('https://example.com/api/data')
 
 
 class RecallBillingCases(Offline):
@@ -210,6 +357,9 @@ class HiringCases(Offline):
             if encoding:
                 hdrs['Content-Encoding'] = encoding
             resp = Mock()
+            resp.status = 200
+            resp.getcode = Mock(return_value=200)
+            resp.geturl = Mock(return_value='https://boards-api.greenhouse.io/v1/boards/acme/jobs')
             resp.headers = hdrs
             resp.read.side_effect = io.BytesIO(body).read
             resp.__enter__ = Mock(return_value=resp)
@@ -217,11 +367,11 @@ class HiringCases(Offline):
             return resp
 
         valid_gz = gzip.compress(json.dumps({'jobs': [{'id': 'g1', 'title': 'Staff Engineer', 'location': {'name': 'Remote'}}]}).encode())
-        with patch('urllib.request.urlopen', return_value=fake_resp(valid_gz)):
+        with patch('urllib.request.OpenerDirector.open', return_value=fake_resp(valid_gz)):
             rows = self.actor.collect_records({'companies': ['greenhouse:acme']})
         self.assertEqual([r['job_id'] for r in rows], ['g1'])
 
-        with patch('urllib.request.urlopen', return_value=fake_resp(b'not-a-valid-gzip-stream')):
+        with patch('urllib.request.OpenerDirector.open', return_value=fake_resp(b'not-a-valid-gzip-stream')):
             with self.assertRaisesRegex(ValueError, 'invalid gzip stream'):
                 self.actor.get_json('https://boards-api.greenhouse.io/v1/boards/acme/jobs')
             self.assertEqual(self.actor.collect_records({'companies': ['greenhouse:acme']}), [])
@@ -266,6 +416,9 @@ class TenderCases(Offline):
             if encoding:
                 hdrs['Content-Encoding'] = encoding
             resp = Mock()
+            resp.status = 200
+            resp.getcode = Mock(return_value=200)
+            resp.geturl = Mock(return_value='https://api.ted.europa.eu/v3/notices/search')
             resp.headers = hdrs
             resp.read.side_effect = io.BytesIO(body).read
             resp.__enter__ = Mock(return_value=resp)
@@ -273,12 +426,12 @@ class TenderCases(Offline):
             return resp
 
         uk_gz = gzip.compress(json.dumps({'releases': [{'id': 'uk-1', 'date': self.now.isoformat(), 'tender': {'title': 'Cloud Platform'}}]}).encode())
-        with patch('urllib.request.urlopen', side_effect=[fake_resp(b'corrupt-gzip-bytes'), fake_resp(uk_gz)]):
+        with patch('urllib.request.OpenerDirector.open', side_effect=[fake_resp(b'corrupt-gzip-bytes'), fake_resp(uk_gz)]):
             rows = self.actor.collect_records({'daysBack': 2, 'keyword': 'cloud'})
         self.assertEqual([r['publication_number'] for r in rows], ['uk-1'])
         self.assertEqual(rows[0]['unavailable_sources'], ['EU TED'])
 
-        with patch('urllib.request.urlopen', side_effect=[fake_resp(b'corrupt'), fake_resp(b'corrupt')]):
+        with patch('urllib.request.OpenerDirector.open', side_effect=[fake_resp(b'corrupt'), fake_resp(b'corrupt')]):
             with self.assertRaises(RuntimeError):
                 self.actor.collect_records({'daysBack': 2})
 
