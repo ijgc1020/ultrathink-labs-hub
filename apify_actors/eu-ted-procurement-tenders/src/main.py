@@ -72,15 +72,41 @@ class _BlockedUrlError(ValueError):
 _BLOCKED_HOST_SUFFIXES = (
     ".localhost", ".local", ".internal", ".intranet", ".corp", ".lan", ".arpa", ".metadata.goog",
     ".nip.io", ".sslip.io", ".xip.io", ".localtest.me", ".lvh.me", ".vcap.me",
-    ".traefik.me", ".localho.st",
+    ".traefik.me", ".localho.st", ".rbndr.us",
 )
 _BLOCKED_HOSTS = frozenset({
     "localhost", "metadata.google.internal", "metadata.goog", "metadata.azure.com",
-    "localtest.me", "lvh.me", "vcap.me", "traefik.me", "localho.st",
+    "localtest.me", "lvh.me", "vcap.me", "traefik.me", "localho.st", "rbndr.us",
 })
 _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
 _EXTRA_BLOCKED_V4 = (_CGNAT_NET, ipaddress.ip_network("192.88.99.0/24"))
-_EXTRA_BLOCKED_V6 = (ipaddress.ip_network("fec0::/10"), ipaddress.ip_network("2001:20::/28"))
+_EXTRA_BLOCKED_V6 = (
+    ipaddress.ip_network("fec0::/10"),
+    ipaddress.ip_network("2001:20::/28"),
+    ipaddress.ip_network("5f00::/16"),
+    ipaddress.ip_network("3fff::/20"),
+)
+
+
+def _parse_content_length(resp_headers, limit: int, err_cls, oversized_msg: str, invalid_msg: str) -> int | None:
+    if hasattr(resp_headers, "get_all"):
+        raw_values = resp_headers.get_all("Content-Length")
+        values = [str(v).strip() for v in raw_values] if raw_values else []
+    else:
+        raw_v = resp_headers.get("Content-Length")
+        values = [str(raw_v).strip()] if raw_v is not None else []
+    if not values:
+        return None
+    parts = [p.strip() for v in values for p in v.split(",")]
+    if any(not (p.isascii() and p.isdigit()) for p in parts):
+        raise err_cls(invalid_msg)
+    unique = {int(p) for p in parts}
+    if len(unique) != 1:
+        raise err_cls(invalid_msg)
+    declared = next(iter(unique))
+    if declared > limit:
+        raise err_cls(oversized_msg)
+    return declared
 
 
 def _assert_https(url: str, allowed_hosts: frozenset[str] | None = None) -> str:
@@ -172,12 +198,15 @@ def _fetch(req, limit: int = 8_000_000):
                 resp_headers = getattr(response, "headers", None) or {}
                 if status != 200 or resp_headers.get("Content-Range"):
                     raise ValueError(f"Portal returned unexpected or partial response (status={status}).")
-                cl_hdr = str(resp_headers.get("Content-Length", "") or "").strip()
-                if cl_hdr.isascii() and cl_hdr.isdigit() and int(cl_hdr) > limit:
-                    raise ValueError("Portal response exceeded safe size limit.")
+                expected_len = _parse_content_length(
+                    resp_headers, limit, ValueError,
+                    'Portal response exceeded safe size limit.', 'Portal returned conflicting or invalid Content-Length.',
+                )
                 raw = response.read(limit + 1)
                 if len(raw) > limit:
-                    raise ValueError("Portal response exceeded safe size limit.")
+                    raise ValueError('Portal response exceeded safe size limit.')
+                if expected_len is not None and len(raw) != expected_len:
+                    raise ValueError('Portal returned conflicting or invalid Content-Length.')
                 encoding = str(resp_headers.get("Content-Encoding", "") or "").strip().lower()
                 if encoding in ("gzip", "x-gzip"):
                     raw = _gunzip_bounded(raw, limit)
@@ -264,9 +293,13 @@ def _uk(keyword, limit, since):
 
 
 def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
-    raw = cfg.get('countries', ['DEU','FRA'])
-    if isinstance(raw, str):
+    raw = cfg.get('countries')
+    if raw is None:
+        raw = ['DEU', 'FRA']
+    elif isinstance(raw, str):
         raw = raw.split(',')
+    elif not isinstance(raw, (list, tuple, set)):
+        raise ValueError('Use three-letter country codes such as DEU or FRA.')
     countries = list(dict.fromkeys(str(c).strip().upper() for c in raw if str(c).strip()))
     if any(not re.fullmatch(r'[A-Z]{3}', c) for c in countries):
         raise ValueError('Use three-letter country codes such as DEU or FRA.')
@@ -321,6 +354,8 @@ async def _publish(actor, rows):
             return confirmed, True
         batch = rows[confirmed:confirmed + size]
         result = await actor.push_data(batch, charged_event_name=EVENT)
+        if type(result.charged_count) is not int or not 0 <= result.charged_count <= size:
+            raise RuntimeError('Invalid event count. Check the dataset and charges before retrying.')
         if result.charged_count != size:
             if not result.event_charge_limit_reached:
                 raise RuntimeError('Unexpected event count. Check pricing and dataset before retrying.')

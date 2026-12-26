@@ -27,15 +27,20 @@ class _BlockedUrlError(ValueError):
 _BLOCKED_HOST_SUFFIXES = (
     ".localhost", ".local", ".internal", ".intranet", ".corp", ".lan", ".arpa", ".metadata.goog",
     ".nip.io", ".sslip.io", ".xip.io", ".localtest.me", ".lvh.me", ".vcap.me",
-    ".traefik.me", ".localho.st",
+    ".traefik.me", ".localho.st", ".rbndr.us",
 )
 _BLOCKED_HOSTS = frozenset({
     "localhost", "metadata.google.internal", "metadata.goog", "metadata.azure.com",
-    "localtest.me", "lvh.me", "vcap.me", "traefik.me", "localho.st",
+    "localtest.me", "lvh.me", "vcap.me", "traefik.me", "localho.st", "rbndr.us",
 })
 _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
 _EXTRA_BLOCKED_V4 = (_CGNAT_NET, ipaddress.ip_network("192.88.99.0/24"))
-_EXTRA_BLOCKED_V6 = (ipaddress.ip_network("fec0::/10"), ipaddress.ip_network("2001:20::/28"))
+_EXTRA_BLOCKED_V6 = (
+    ipaddress.ip_network("fec0::/10"),
+    ipaddress.ip_network("2001:20::/28"),
+    ipaddress.ip_network("5f00::/16"),
+    ipaddress.ip_network("3fff::/20"),
+)
 
 
 def _gunzip_bounded(raw: bytes, limit: int) -> bytes:
@@ -61,6 +66,27 @@ def _gunzip_bounded(raw: bytes, limit: int) -> bytes:
             raise SourceError("Source returned a truncated gzip response.")
         buf = dec.unused_data
     return bytes(out)
+
+
+def _parse_content_length(resp_headers, limit: int, err_cls, oversized_msg: str, invalid_msg: str) -> int | None:
+    if hasattr(resp_headers, "get_all"):
+        raw_values = resp_headers.get_all("Content-Length")
+        values = [str(v).strip() for v in raw_values] if raw_values else []
+    else:
+        raw_v = resp_headers.get("Content-Length")
+        values = [str(raw_v).strip()] if raw_v is not None else []
+    if not values:
+        return None
+    parts = [p.strip() for v in values for p in v.split(",")]
+    if any(not (p.isascii() and p.isdigit()) for p in parts):
+        raise err_cls(invalid_msg)
+    unique = {int(p) for p in parts}
+    if len(unique) != 1:
+        raise err_cls(invalid_msg)
+    declared = next(iter(unique))
+    if declared > limit:
+        raise err_cls(oversized_msg)
+    return declared
 
 
 def _assert_https(url: str, allowed_hosts: frozenset[str] | None = None) -> str:
@@ -154,12 +180,15 @@ def _request(url, timeout=15, body=None):
             resp_headers = getattr(response, "headers", None) or {}
             if resp_status != 200 or resp_headers.get("Content-Range"):
                 raise SourceError("Source returned an incomplete response.")
-            cl_hdr = str(resp_headers.get("Content-Length", "") or "").strip()
-            if cl_hdr.isascii() and cl_hdr.isdigit() and int(cl_hdr) > MAX_BYTES:
-                raise SourceError("Source response exceeds 5 MB. Narrow the input.")
+            expected_len = _parse_content_length(
+                resp_headers, MAX_BYTES, SourceError,
+                'Source response exceeds 5 MB. Narrow the input.', 'Source returned conflicting or invalid Content-Length.',
+            )
             data = response.read(MAX_BYTES + 1)
             if len(data) > MAX_BYTES:
-                raise SourceError("Source response exceeds 5 MB. Narrow the input.")
+                raise SourceError('Source response exceeds 5 MB. Narrow the input.')
+            if expected_len is not None and len(data) != expected_len:
+                raise SourceError('Source returned conflicting or invalid Content-Length.')
             encoding = str(resp_headers.get("Content-Encoding", "") or "").strip().lower()
             if encoding in ("gzip", "x-gzip"):
                 data = _gunzip_bounded(data, MAX_BYTES)
@@ -192,13 +221,13 @@ def _complete(value):
             and value.get("complete") is not False)
 
 
-def _items(response, field):
+def _items(response, field, *, allow_empty_page=False):
     rows = response.get(field) if isinstance(response, dict) else None
     if not _complete(response) or not isinstance(rows, list) or any(not _complete(row) for row in rows):
         raise SourceError(f"Missing or invalid {field} list in the response.")
     for key in ("total_results", "total_count"):
         total = response.get(key)
-        if total is not None and (type(total) is not int or total < len(rows) or (total and not rows)):
+        if total is not None and (type(total) is not int or total < len(rows) or (total and not rows and not allow_empty_page)):
             raise SourceError("Registry returned inconsistent result counts.")
     return rows
 
@@ -354,7 +383,9 @@ def _fr_company(q, limit, stamp):
     rows = {}
     for page in range(1,6):
         payload = _lookup(code,{"q":q, "page":page,"per_page":25})
-        items = _items(payload,"results")
+        items = _items(payload,"results",allow_empty_page=page>1)
+        if not items:
+            break
         for item in items:
             siren = str(item.get("siren") or "")
             category = str(item.get("nature_juridique") or "")
@@ -397,7 +428,9 @@ def _fr_filings(q, limit, stamp):
     rows = {}
     for offset in range(0,250,50):
         data = _lookup(code,{"where":where,"order_by":"dateparution desc","limit":50,"offset":offset})
-        items = _items(data,"results")
+        items = _items(data,"results",allow_empty_page=offset>0)
+        if not items:
+            break
         for notice in items:
             notice_id = str(notice.get("id") or "")
             for person in _parties(notice):
@@ -424,8 +457,8 @@ def _fr_filings(q, limit, stamp):
     return list(rows.values())
 
 
-def _check_total(total, rows):
-    if total is not None and (type(total) is not int or total < len(rows) or (total and not rows)):
+def _check_total(total, rows, *, allow_empty_page=False):
+    if total is not None and (type(total) is not int or total < len(rows) or (total and not rows and not allow_empty_page)):
         raise SourceError("Inconsistent registry count.")
 
 

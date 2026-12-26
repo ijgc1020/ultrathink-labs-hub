@@ -27,15 +27,20 @@ class _BlockedUrlError(ValueError):
 _BLOCKED_HOST_SUFFIXES = (
     ".localhost", ".local", ".internal", ".intranet", ".corp", ".lan", ".arpa", ".metadata.goog",
     ".nip.io", ".sslip.io", ".xip.io", ".localtest.me", ".lvh.me", ".vcap.me",
-    ".traefik.me", ".localho.st",
+    ".traefik.me", ".localho.st", ".rbndr.us",
 )
 _BLOCKED_HOSTS = frozenset({
     "localhost", "metadata.google.internal", "metadata.goog", "metadata.azure.com",
-    "localtest.me", "lvh.me", "vcap.me", "traefik.me", "localho.st",
+    "localtest.me", "lvh.me", "vcap.me", "traefik.me", "localho.st", "rbndr.us",
 })
 _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
 _EXTRA_BLOCKED_V4 = (_CGNAT_NET, ipaddress.ip_network("192.88.99.0/24"))
-_EXTRA_BLOCKED_V6 = (ipaddress.ip_network("fec0::/10"), ipaddress.ip_network("2001:20::/28"))
+_EXTRA_BLOCKED_V6 = (
+    ipaddress.ip_network("fec0::/10"),
+    ipaddress.ip_network("2001:20::/28"),
+    ipaddress.ip_network("5f00::/16"),
+    ipaddress.ip_network("3fff::/20"),
+)
 
 
 def _gunzip_bounded(raw: bytes, limit: int) -> bytes:
@@ -61,6 +66,27 @@ def _gunzip_bounded(raw: bytes, limit: int) -> bytes:
             raise ValueError("Source gzip response was truncated.")
         buf = dec.unused_data
     return bytes(out)
+
+
+def _parse_content_length(resp_headers, limit: int, err_cls, oversized_msg: str, invalid_msg: str) -> int | None:
+    if hasattr(resp_headers, "get_all"):
+        raw_values = resp_headers.get_all("Content-Length")
+        values = [str(v).strip() for v in raw_values] if raw_values else []
+    else:
+        raw_v = resp_headers.get("Content-Length")
+        values = [str(raw_v).strip()] if raw_v is not None else []
+    if not values:
+        return None
+    parts = [p.strip() for v in values for p in v.split(",")]
+    if any(not (p.isascii() and p.isdigit()) for p in parts):
+        raise err_cls(invalid_msg)
+    unique = {int(p) for p in parts}
+    if len(unique) != 1:
+        raise err_cls(invalid_msg)
+    declared = next(iter(unique))
+    if declared > limit:
+        raise err_cls(oversized_msg)
+    return declared
 
 
 def _assert_https(url: str, allowed_hosts: frozenset[str] | None = None) -> str:
@@ -164,12 +190,15 @@ def _get(url: str, body: dict[str, Any] | None = None, as_text: bool = False) ->
             resp_headers = getattr(resp, "headers", None) or {}
             if status != 200 or resp_headers.get("Content-Range"):
                 raise ValueError("Incomplete source response.")
-            cl_hdr = str(resp_headers.get("Content-Length", "") or "").strip()
-            if cl_hdr.isascii() and cl_hdr.isdigit() and int(cl_hdr) > 8_000_000:
-                raise ValueError("Source response exceeds 8 MB.")
+            expected_len = _parse_content_length(
+                resp_headers, 8_000_000, ValueError,
+                'Source response exceeds 8 MB.', 'Source returned conflicting or invalid Content-Length.',
+            )
             raw = resp.read(8_000_001)
             if len(raw) > 8_000_000:
-                raise ValueError("Source response exceeds 8 MB.")
+                raise ValueError('Source response exceeds 8 MB.')
+            if expected_len is not None and len(raw) != expected_len:
+                raise ValueError('Source returned conflicting or invalid Content-Length.')
             encoding = str(resp_headers.get("Content-Encoding", "") or "").strip().lower()
             if encoding in ("gzip", "x-gzip"):
                 raw = _gunzip_bounded(raw, 8_000_000)
@@ -239,7 +268,13 @@ def _cpsc_records(data, now_dt, now):
                 or re.match(r"\s*error retrieving recalls?\b", title, re.I)):
             raise ValueError("CPSC returned a provider error or incomplete notice.")
         date = row.get("RecallDate")
-        when = datetime.fromisoformat(date.replace("Z", "+00:00")).date()
+        if not isinstance(date, str) or not date.strip():
+            continue
+        date = date.strip()
+        try:
+            when = datetime.fromisoformat(date.replace("Z", "+00:00")).date()
+        except ValueError:
+            continue
         if not 0 <= (now_dt.date() - when).days <= 180:
             continue
         products = row.get("Products") or []
@@ -343,7 +378,9 @@ def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
                  "entity_or_brand": str(row["sponsor_or_brand"]), "published_or_start": str(row["published_date"]),
                  "details": str(row["category_or_condition"])} for row in out[:limit]]
 
-    out = []
+    fr_rows: list[dict[str, Any]] = []
+    cpsc_rows: list[dict[str, Any]] = []
+    rasff_rows: list[dict[str, Any]] = []
     missing = []
     # 1. France RappelConso (GTIN/EAN)
     try:
@@ -367,7 +404,7 @@ def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
             if reference and reference in seen_references:
                 continue
             seen_references.add(reference)
-            out.append({
+            fr_rows.append({
                 "source": "FR_RAPPELCONSO",
                 "reference": reference,
                 "title": r.get("libelle") or r.get("modeles_ou_references") or "",
@@ -382,24 +419,33 @@ def collect_records(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     except (OSError, ValueError, TypeError, AttributeError) as exc:
         if gtin:
             raise RuntimeError("RappelConso unavailable. The barcode could not be checked.") from exc
-        out.clear()
+        fr_rows.clear()
         missing.append("RappelConso")
 
-    # 2. US CPSC (rolling 180-day window)
+    # 2. US CPSC (rolling 180-day window) & EU RASFF
     if not gtin:
         try:
             since = (now_dt - timedelta(days=180)).strftime("%Y-%m-%d")
             until = now_dt.date().isoformat()
             qp = f"&RecallDescription={urllib.parse.quote(kw)}" if kw else ""
             us = _get(f"https://www.saferproducts.gov/RestWebServices/Recall?format=json&RecallDateStart={since}&RecallDateEnd={until}{qp}")
-            out.extend(_cpsc_records(us, now_dt, now)[:min(15, limit)])
+            cpsc_rows = _cpsc_records(us, now_dt, now)[:min(15, limit)]
         except (OSError, ValueError, TypeError, AttributeError, KeyError, IndexError):
             missing.append("CPSC")
         try:
             rss = _get("https://webgate.ec.europa.eu/rasff-window/backend/public/consumer/rss/all/", as_text=True)
-            out.extend(_rasff_records(rss, kw, now))
+            rasff_rows = _rasff_records(rss, kw, now)
         except (OSError, ValueError, TypeError, AttributeError, ET.ParseError):
             missing.append("RASFF")
+        groups = [group for group in (fr_rows, cpsc_rows, rasff_rows) if group]
+        out = []
+        if groups:
+            for idx in range(max(len(group) for group in groups)):
+                for group in groups:
+                    if idx < len(group):
+                        out.append(group[idx])
+    else:
+        out = fr_rows
     if missing:
         message = "Incomplete recall coverage. Unavailable: " + ", ".join(missing) + "."
         if not out:

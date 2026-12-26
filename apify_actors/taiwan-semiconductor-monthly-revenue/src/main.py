@@ -41,15 +41,20 @@ class _BlockedUrlError(ValueError):
 _BLOCKED_HOST_SUFFIXES = (
     ".localhost", ".local", ".internal", ".intranet", ".corp", ".lan", ".arpa", ".metadata.goog",
     ".nip.io", ".sslip.io", ".xip.io", ".localtest.me", ".lvh.me", ".vcap.me",
-    ".traefik.me", ".localho.st",
+    ".traefik.me", ".localho.st", ".rbndr.us",
 )
 _BLOCKED_HOSTS = frozenset({
     "localhost", "metadata.google.internal", "metadata.goog", "metadata.azure.com",
-    "localtest.me", "lvh.me", "vcap.me", "traefik.me", "localho.st",
+    "localtest.me", "lvh.me", "vcap.me", "traefik.me", "localho.st", "rbndr.us",
 })
 _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
 _EXTRA_BLOCKED_V4 = (_CGNAT_NET, ipaddress.ip_network("192.88.99.0/24"))
-_EXTRA_BLOCKED_V6 = (ipaddress.ip_network("fec0::/10"), ipaddress.ip_network("2001:20::/28"))
+_EXTRA_BLOCKED_V6 = (
+    ipaddress.ip_network("fec0::/10"),
+    ipaddress.ip_network("2001:20::/28"),
+    ipaddress.ip_network("5f00::/16"),
+    ipaddress.ip_network("3fff::/20"),
+)
 
 
 def _gunzip_bounded(raw: bytes, limit: int) -> bytes:
@@ -75,6 +80,27 @@ def _gunzip_bounded(raw: bytes, limit: int) -> bytes:
             raise RuntimeError("The source response was truncated.")
         buf = dec.unused_data
     return bytes(out)
+
+
+def _parse_content_length(resp_headers, limit: int, err_cls, oversized_msg: str, invalid_msg: str) -> int | None:
+    if hasattr(resp_headers, "get_all"):
+        raw_values = resp_headers.get_all("Content-Length")
+        values = [str(v).strip() for v in raw_values] if raw_values else []
+    else:
+        raw_v = resp_headers.get("Content-Length")
+        values = [str(raw_v).strip()] if raw_v is not None else []
+    if not values:
+        return None
+    parts = [p.strip() for v in values for p in v.split(",")]
+    if any(not (p.isascii() and p.isdigit()) for p in parts):
+        raise err_cls(invalid_msg)
+    unique = {int(p) for p in parts}
+    if len(unique) != 1:
+        raise err_cls(invalid_msg)
+    declared = next(iter(unique))
+    if declared > limit:
+        raise err_cls(oversized_msg)
+    return declared
 
 
 def _assert_https(url: str, allowed_hosts: frozenset[str] | None = None) -> str:
@@ -170,16 +196,16 @@ def request_text(url, payload=None, timeout=15, agent="UltrathinkLabs/1.2", limi
             resp_headers = getattr(response, "headers", None) or {}
             if status != 200 or resp_headers.get("Content-Range"):
                 raise RuntimeError("TWSE returned an incomplete response.")
-            length_hdr = resp_headers.get("Content-Length")
-            if length_hdr is not None:
-                cl_hdr = str(length_hdr).strip()
-                if cl_hdr.isascii() and cl_hdr.isdigit() and int(cl_hdr) > limit:
-                    raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")
+            expected_len = _parse_content_length(
+                resp_headers, limit, RuntimeError,
+                "The source response exceeded the safe size limit. Narrow the request.",
+                "TWSE returned an unexpected response length.",
+            )
             raw = response.read(limit + 1)
-            if length_hdr is not None and str(len(raw)) != str(length_hdr).strip():
-                raise RuntimeError("TWSE returned an unexpected response length.")
             if len(raw) > limit:
                 raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")
+            if expected_len is not None and len(raw) != expected_len:
+                raise RuntimeError("TWSE returned an unexpected response length.")
             encoding = str(resp_headers.get("Content-Encoding", "") or "").strip().lower()
             if encoding in ("gzip", "x-gzip"):
                 raw = _gunzip_bounded(raw, limit)
@@ -339,7 +365,7 @@ def collect_records(cfg):
     for item in data:
         if not isinstance(item, dict) or not REQUIRED_COLUMNS.issubset(item):
             raise RuntimeError("TWSE company record is missing required fields.")
-        code = str(item.get("公司代號") or "").strip()
+        code = str(item.get("公司代號") or "").strip().upper()
         period = _roc_to_iso(item.get("資料年月"))
         if not re.fullmatch(r"[0-9]{4,6}[A-Za-z]?", code) or not period:
             raise RuntimeError("TWSE table contained an invalid company code or month.")

@@ -439,7 +439,78 @@ def _descriptors(value):
     return True
 
 
-def _ucp_version(text):
+LATEST_UCP_VERSION = "2026-08-25"
+_DECLARED_CURVES = {
+    "P-256": ("EC", "ES256", 32),
+    "P-384": ("EC", "ES384", 48),
+    "Ed25519": ("OKP", "EdDSA", 32),
+}
+_PRIVATE_JWK_FIELDS = ("d", "p", "q", "dp", "dq", "qi", "oth", "k")
+_B64URL_RE = re.compile(r"\A[A-Za-z0-9_-]+\Z")
+
+
+def _public_key(key):
+    if not isinstance(key, dict) or any(field in key for field in _PRIVATE_JWK_FIELDS):
+        return False
+    if not _string(key.get("kid")) or not _string(key.get("kty")):
+        return False
+    if any(field in key and not isinstance(key[field], str) for field in ("use", "alg", "crv", "x", "y")):
+        return False
+    kty = key["kty"]
+    if kty in ("EC", "OKP"):
+        crv, x, y = key.get("crv"), key.get("x"), key.get("y")
+        if (not isinstance(crv, str) or not _B64URL_RE.match(crv)
+                or not isinstance(x, str) or not _B64URL_RE.match(x)
+                or (kty == "EC" and (not isinstance(y, str) or not _B64URL_RE.match(y)))):
+            return False
+        curve = _DECLARED_CURVES.get(crv)
+        if not curve:
+            return None
+        expected_kty, expected_alg, num_bytes = curve
+        if expected_kty != kty or (key.get("alg") is not None and key["alg"] != expected_alg):
+            return False
+        def _valid_width(val):
+            return (len(val) == 43 and val[-1] in "AEIMQUYcgkosw048") if num_bytes == 32 else len(val) == 64
+        if not _valid_width(x) or (expected_kty == "EC" and not _valid_width(y)):
+            return False
+    elif kty == "RSA":
+        n, e = key.get("n"), key.get("e")
+        if (not isinstance(n, str) or not _B64URL_RE.match(n) or len(n) < 342
+                or not isinstance(e, str) or not _B64URL_RE.match(e)):
+            return False
+        alg = key.get("alg")
+        if alg is not None and not re.fullmatch(r"(?:PS|RS)(?:256|384|512)", alg):
+            return None
+    else:
+        return None
+    return True if key.get("use") in (None, "sig") else None
+
+
+def _ucp_signing_key_count(doc, version):
+    current = version >= LATEST_UCP_VERSION
+    if "keys" in doc:
+        if not isinstance(doc["keys"], list):
+            return 0
+        keys = doc["keys"]
+    elif not current and isinstance(doc.get("signing_keys"), list):
+        keys = doc["signing_keys"]
+    else:
+        keys = []
+    seen = set()
+    usable = set()
+    for key in keys:
+        accepted = _public_key(key)
+        kid = key.get("kid") if isinstance(key, dict) else None
+        if accepted is False or (isinstance(kid, str) and kid in seen):
+            return 0
+        if accepted is True:
+            usable.add(kid)
+        if isinstance(kid, str) and kid:
+            seen.add(kid)
+    return len(usable)
+
+
+def _ucp_profile(text):
     doc = _json_object(text)
     profile = doc and doc.get("ucp")
     if not _usable_object(profile):
@@ -453,8 +524,13 @@ def _ucp_version(text):
         return None
     sections = [profile[k] for k in ("services", "capabilities") if k in profile and profile[k] not in ([], {})]
     if sections and all(_descriptors(section) for section in sections):
-        return version
+        return version, _ucp_signing_key_count(doc, version)
     return None
+
+
+def _ucp_version(text):
+    profile = _ucp_profile(text)
+    return profile[0] if profile is not None else None
 
 
 def _agent_card(text):
@@ -504,7 +580,8 @@ def audit_brand(item):
     domain, brand, sector, region = item
     origin = f"https://{domain}"
     try:
-        version = _probe(f"{origin}/.well-known/ucp", _ucp_version, "", json_doc=True)
+        ucp = _probe(f"{origin}/.well-known/ucp", _ucp_profile, ("", 0), json_doc=True)
+        version, key_count = (None, None) if ucp is None else ucp
         llms = _probe(f"{origin}/llms.txt", _llms, False)
         blocked = _probe(f"{origin}/robots.txt", parse_blocked_bots, [])
         a2a = _probe(f"{origin}/.well-known/agent-card.json", _agent_card, False, json_doc=True)
@@ -517,7 +594,7 @@ def audit_brand(item):
     unavailable = [label for label, value in values.items() if value is None]
     score = None
     if not unavailable:
-        score = 25 + 45 * bool(version) + 20 * llms
+        score = 25 + 40 * bool(version) + 5 * bool(key_count) + 20 * llms
         score += 10 if not blocked else -min(20, len(blocked) * 7)
 
     return {

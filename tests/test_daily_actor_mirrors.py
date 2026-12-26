@@ -20,7 +20,7 @@ from unittest.mock import AsyncMock, Mock, patch
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'multi_marketplace/hf_daas_pipeline/build_daily_feeds.py'
 FEEDS = next(ast.literal_eval(node.value) for node in ast.parse(SOURCE.read_text('utf8')).body
-             if isinstance(node, ast.AnnAssign) and getattr(node.target, 'id', None) == 'FEEDS')
+             if isinstance(node, ast.AnnAssign) and getattr(node.target, 'id', None) == 'FEEDS' and node.value is not None)
 CONFIG = {entry['actor_slug']: entry['cfg'] for entry in FEEDS}
 
 
@@ -331,3 +331,134 @@ class DailyFeedRegression(unittest.TestCase):
         ]):
             with self.assertRaisesRegex(RuntimeError, 'Incomplete source coverage'):
                 kalshi.collect_records(kalshi_cfg)
+
+    def test_openfda_not_yet_assigned_recall_number_falls_back_to_event_id(self):
+        actor, cfg = load('openfda-drug-device-recalls')
+        item_fallback = {
+            'recall_number': 'Not Yet Assigned',
+            'event_id': '98765',
+            'product_description': 'Sterile Saline',
+            'recalling_firm': 'Example Pharma',
+            'report_date': '20261220',
+        }
+        item_valid = {
+            'recall_number': 'D-0123-2026',
+            'event_id': '98766',
+            'product_description': 'Tablets',
+            'recalling_firm': 'Acme Pharma',
+            'report_date': '20261221',
+        }
+        with patch.object(actor, '_request', return_value={'results': [item_fallback, item_valid]}):
+            rows = actor.collect_records(cfg)
+        self.assertEqual([(r['id_type'], r['record_id']) for r in rows], [
+            ('event_id', '98765'),
+            ('recall_number', 'D-0123-2026'),
+        ])
+        # Still fails closed if recall_number is "Not Yet Assigned" AND event_id is missing/invalid.
+        with patch.object(actor, '_request', return_value={'results': [{'recall_number': 'Not Yet Assigned'}]}):
+            with self.assertRaises(actor.SourceError):
+                actor.collect_records(cfg)
+        with patch.object(actor, '_request', return_value={'results': [{'recall_number': 'Not Yet Assigned', 'event_id': 'bad id!'}]}):
+            with self.assertRaises(actor.SourceError):
+                actor.collect_records(cfg)
+
+    def test_kyb_pagination_shrinking_total_breaks_cleanly_while_page1_fails_closed(self):
+        actor, _ = load('eu-latam-kyb-company-registry')
+
+        # 1. FR_INSEE: page 1 has 25 companies (total_results=30, total_pages=2), page 2 shrinks to [] with total_results=25 -> keep page 1 rows!
+        insee_page1 = [
+            {'siren': f'{100000000 + i}', 'nature_juridique': '5710', 'nom_raison_sociale': f'Corp {i}'}
+            for i in range(25)
+        ]
+        with patch.object(actor, '_lookup', side_effect=[
+            {'results': insee_page1, 'total_results': 30, 'total_pages': 2},
+            {'results': [], 'total_results': 25, 'total_pages': 1},
+        ]):
+            rows = actor.collect_records({'registry': 'FR_INSEE', 'query': 'corp', 'maxRecords': 40})
+        self.assertEqual(len(rows), 25)
+        self.assertEqual(rows[0]['entity_id'], '100000000')
+
+        # Initial page (page == 1) with total_results > 0 and empty results MUST still fail closed!
+        with patch.object(actor, '_lookup', return_value={'results': [], 'total_results': 10, 'total_pages': 1}):
+            with self.assertRaises(actor.SourceError):
+                actor.collect_records({'registry': 'FR_INSEE', 'query': 'corp', 'maxRecords': 20})
+
+        # 2. FR_BODACC: offset 0 has 50 notices (20 corporate 'pm' + 30 individual 'pp', total_count=75) so it must paginate to offset 50;
+        # offset 50 shrinks to [] with total_count=50 -> break cleanly keeping the 20 corporate rows!
+        bodacc_page1 = [
+            {
+                'id': f'B-{i}',
+                'listepersonnes': {'personne': [{
+                    'typePersonne': 'pm' if i < 20 else 'pp',
+                    'denomination': f'Firm {i}',
+                    'numeroImmatriculation': {'numeroIdentification': f'{200000000 + i}'},
+                }]},
+            }
+            for i in range(50)
+        ]
+        with patch.object(actor, '_lookup', side_effect=[
+            {'results': bodacc_page1, 'total_count': 75},
+            {'results': [], 'total_count': 50},
+        ]) as bodacc_lookup:
+            b_rows = actor.collect_records({'registry': 'FR_BODACC', 'query': 'firm', 'maxRecords': 40})
+        self.assertEqual(bodacc_lookup.call_count, 2)
+        self.assertEqual(len(b_rows), 20)
+
+        # Initial offset (offset == 0) with total_count > 0 and empty results MUST still fail closed!
+        with patch.object(actor, '_lookup', return_value={'results': [], 'total_count': 5}):
+            with self.assertRaises(actor.SourceError):
+                actor.collect_records({'registry': 'FR_BODACC', 'query': 'firm', 'maxRecords': 20})
+
+    def test_kalshi_rejects_double_dot_tickers_and_series(self):
+        actor, cfg = load('kalshi-lip-intelligence')
+        now = datetime.now(timezone.utc)
+        base = {
+            'incentive_type': 'liquidity',
+            'period_reward': 2_000_000,
+            'target_size': 100,
+            'discount_factor_bps': 5000,
+            'start_date': (now - timedelta(days=1)).isoformat(),
+            'end_date': (now + timedelta(days=1)).isoformat(),
+        }
+        for bad_ticker, bad_series in (
+            ('KX..BTC', 'KXBTC'),
+            ('KXBTC..', 'KXBTC'),
+            ('KXBTC-1', 'KX..SER'),
+            ('KXBTC-1', 'SER..'),
+            ('..', 'KXBTC'),
+        ):
+            with self.subTest(ticker=bad_ticker, series=bad_series):
+                self.assertIsNone(actor.program_data({**base, 'market_ticker': bad_ticker, 'series_ticker': bad_series}, now))
+                self.assertFalse(actor._valid_kalshi_id(bad_ticker if '..' in bad_ticker else bad_series))
+        # Positive control: single dot remains allowed.
+        ok = actor.program_data({**base, 'market_ticker': 'KX.BTC-1', 'series_ticker': 'KX.BTC'}, now)
+        self.assertIsNotNone(ok)
+        self.assertEqual(ok['ticker'], 'KX.BTC-1')
+
+        # Defense-in-depth in collect_records: even if discover() were injected with '..' ids, no HTTP request is made.
+        bad_row = {
+            'ticker': 'BAD..TICKER', 'series': 'BAD..SERIES', 'program_id': '1',
+            'daily_pool_usd': 50.0, 'hours_remaining': 24.0, 'period_reward_usd': 50.0,
+            'end_date': (now + timedelta(days=1)).isoformat(), 'target_size': 100.0,
+            'discount_factor': 0.5, 'account_cap_period_usd': None,
+        }
+        with patch.object(actor, 'discover', return_value=([bad_row], False)), \
+             patch.object(actor, 'get_json', side_effect=AssertionError('must not fetch double-dot Kalshi id')):
+            with self.assertRaises(RuntimeError):
+                actor.collect_records({**cfg, 'onlyZeroMakerFee': False})
+
+    def test_twse_lowercased_company_code_matches_parse_symbols(self):
+        actor, _ = load('taiwan-semiconductor-monthly-revenue')
+        company_lower = {
+            '公司代號': '2881a',
+            '資料年月': '11502',
+            '公司名稱': '富邦特',
+            '營業收入-當月營收': '25,000',
+            '營業收入-上月比較增減(%)': '5.5',
+        }
+        with patch.object(actor, 'get_json', return_value=[company_lower]):
+            rows = actor.collect_records({'symbols': ['2881a'], 'maxRecords': 10})
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['company_code'], '2881A')
+        self.assertEqual(rows[0]['ticker'], '2881A.TW')
+        self.assertEqual(rows[0]['monthly_revenue_twd_thousands'], 25000)

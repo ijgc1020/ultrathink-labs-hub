@@ -18,6 +18,14 @@ ITEM = ("example.invalid", "Fixture", "Retail", "US")
 URL = "https://example.invalid/robots.txt"
 UCP = {"ucp": {"version": "2026-08-25", "services": {
     "dev.ucp.shopping": [{"version": "2026-08-25", "transport": "rest"}]}}}
+VALID_KEY = {
+    "kid": "k-ed25519-1",
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "A" * 42 + "A",
+    "use": "sig",
+}
+UCP_WITH_KEYS = {**UCP, "keys": [VALID_KEY]}
 CARD = {"name": "Fixture", "version": "1", "skills": [{"id": "a", "name": "Search"}]}
 FILES = {
     "ucp": (200, "application/json", json.dumps(UCP)),
@@ -58,8 +66,11 @@ class BenchmarkTests(unittest.TestCase):
         self.enterContext(patch.object(socket.socket, "connect", side_effect=AssertionError("offline")))
 
     def test_discovery_and_confirmed_absence_are_measured(self):
+        # Without signing keys, valid UCP earns 40 (not 45) -> max 95; with valid keys -> 100.
         row, count = audit(FILES)
-        self.assertEqual((row["partial"], row["score"], row["has_a2a"], count), (False, 100, True, 4))
+        self.assertEqual((row["partial"], row["score"], row["has_a2a"], count), (False, 95, True, 4))
+        row_keys, count_keys = audit({**FILES, "ucp": (200, "application/json", json.dumps(UCP_WITH_KEYS))})
+        self.assertEqual((row_keys["partial"], row_keys["score"], row_keys["has_a2a"], count_keys), (False, 100, True, 4))
         row, count = audit({})
         self.assertEqual((row["score"], row["unavailable"], row["ucp_version"], count), (35, [], "", 5))
         row, _ = audit({"agent-card.json": (410, "", ""), "agent.json": FILES["agent-card.json"]})
@@ -67,6 +78,23 @@ class BenchmarkTests(unittest.TestCase):
         row, _ = audit({"agent.json": DENIED})
         self.assertIsNone(row["has_a2a"])
         self.assertEqual(row["unavailable"], ["a2a"])
+
+    def test_ucp_signing_key_bonus_matches_gateway_parity(self):
+        # Empty keys array does not earn +5 bonus.
+        row_empty, _ = audit({**FILES, "ucp": (200, "application/json", json.dumps({**UCP, "keys": []}))})
+        self.assertEqual(row_empty["score"], 95)
+        # Private key material ('d') or duplicate kid forfeits +5 bonus.
+        leaked_priv = {**VALID_KEY, "d": "B" * 42 + "A"}
+        row_priv, _ = audit({**FILES, "ucp": (200, "application/json", json.dumps({**UCP, "keys": [leaked_priv]}))})
+        self.assertEqual(row_priv["score"], 95)
+        row_dup, _ = audit({**FILES, "ucp": (200, "application/json", json.dumps({**UCP, "keys": [VALID_KEY, VALID_KEY]}))})
+        self.assertEqual(row_dup["score"], 95)
+        # Modern (>=2026-08-25) ignores legacy signing_keys; older (<2026-08-25) honors signing_keys.
+        row_mod_legacy, _ = audit({**FILES, "ucp": (200, "application/json", json.dumps({**UCP, "signing_keys": [VALID_KEY]}))})
+        self.assertEqual(row_mod_legacy["score"], 95)
+        old_ucp = {"ucp": {"version": "2026-01-23", "capabilities": [{"name": "dev.ucp.shopping.checkout"}]}, "signing_keys": [VALID_KEY]}
+        row_old_keys, _ = audit({**FILES, "ucp": (200, "application/json", json.dumps(old_ucp))})
+        self.assertEqual(row_old_keys["score"], 100)
 
     def test_denials_are_unknown_no_alternate_probes(self):
         for code in (0, 206, 301, 401, 403, 408, 429, 451, 503):
@@ -119,7 +147,9 @@ class BenchmarkTests(unittest.TestCase):
         profile = {"ucp": {"version": "2026-01-23",
                            "capabilities": [{"name": "dev.ucp.shopping.checkout", "version": "2026-01-23"}]}}
         row, _ = audit({"ucp": (200, "application/ucp+json", json.dumps(profile))})
-        self.assertEqual((row["score"], row["ucp_version"]), (80, "2026-01-23"))
+        self.assertEqual((row["score"], row["ucp_version"]), (75, "2026-01-23"))
+        row_with_keys, _ = audit({"ucp": (200, "application/ucp+json", json.dumps({**profile, "signing_keys": [VALID_KEY]}))})
+        self.assertEqual((row_with_keys["score"], row_with_keys["ucp_version"]), (80, "2026-01-23"))
 
     def test_crawler_group_precedence_and_penalties(self):
         rules = "User-agent: *\nDisallow: /\nUser-agent: GPTBot\nAllow: /\n"
@@ -214,10 +244,10 @@ class BenchmarkTests(unittest.TestCase):
         out = bench.benchmark(rows)
         m = out["meta"]
         self.assertIs(m["partial"], True)
-        self.assertEqual((m["complete_count"], m["partial_count"], m["avg_score"]), (95, 5, 100))
+        self.assertEqual((m["complete_count"], m["partial_count"], m["avg_score"]), (95, 5, 95))
         self.assertEqual((m["ucp_adopted_count"], m["ucp_adopted_pct"], m["llms_txt_pct"]), (95, 95, 100))
         self.assertEqual(m["coverage"], {"ucp": 95, "robots": 100, "llms_txt": 100, "a2a": 100})
-        self.assertEqual([r["score"] for r in out["rows"]], [100] * 95 + [None] * 5)
+        self.assertEqual([r["score"] for r in out["rows"]], [95] * 95 + [None] * 5)
         with self.assertRaises(RuntimeError):
             bench.benchmark(rows[1:])
 

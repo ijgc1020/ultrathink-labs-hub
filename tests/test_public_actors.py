@@ -423,14 +423,16 @@ class RecallCases(Offline):
             resp.__exit__ = Mock(return_value=False)
             return resp
 
-        for slug, invoke, expected, limit_exc in actor_specs:
+        for slug, invoke, _expected, limit_exc in actor_specs:
             mod = load(slug)
             start_url = f'https://{sorted(mod.ALLOWED_HOSTS)[0]}/api/data'
-            with self.subTest(actor=slug, case='superscript-2-falls-through'):
+            # RFC 9110 §8.6 / §6.3: non-ASCII Content-Length (e.g. U+00B2) MUST be rejected fail-closed before reading.
+            with self.subTest(actor=slug, case='superscript-2-rejected-before-read'):
                 resp = make_resp(start_url, '\u00b2')
                 with patch.object(urllib.request.OpenerDirector, 'open', return_value=resp):
-                    self.assertEqual(invoke(mod, start_url), expected)
-                resp.read.assert_called_once()
+                    with self.assertRaises(limit_exc):
+                        invoke(mod, start_url)
+                resp.read.assert_not_called()
             with self.subTest(actor=slug, case='ascii-oversize-rejected-before-read'):
                 resp = make_resp(start_url, '999999999')
                 with patch.object(urllib.request.OpenerDirector, 'open', return_value=resp):
@@ -440,11 +442,12 @@ class RecallCases(Offline):
 
         twse = load('taiwan-semiconductor-monthly-revenue')
         twse_url = f'https://{sorted(twse.ALLOWED_HOSTS)[0]}/api/data'
-        with self.subTest(actor='taiwan-semiconductor-monthly-revenue', case='superscript-2-no-valueerror'):
+        with self.subTest(actor='taiwan-semiconductor-monthly-revenue', case='superscript-2-rejected-before-read'):
             resp = make_resp(twse_url, '\u00b2')
             with patch.object(urllib.request.OpenerDirector, 'open', return_value=resp):
                 with self.assertRaisesRegex(RuntimeError, 'unexpected response length'):
                     twse.request_text(twse_url)
+            resp.read.assert_not_called()
 
 
 class RecallBillingCases(Offline):
@@ -664,6 +667,173 @@ class OmegaV4ActorSecurityTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 mod.request_text('https://openapi.twse.com.tw/v1/opendata/t187ap05_L', limit=1024)
         resp.read.assert_not_called()
+
+    def test_all_nine_actors_reject_conflicting_duplicate_and_truncated_content_length(self):
+        import urllib.request
+        actor_specs = [
+            ('ats-direct-jobs-api', lambda m, u: m.get_json(u), {'ok': True}, ValueError),
+            ('biotech-fda-catalyst-radar', lambda m, u: m._request(u), {'ok': True}, RuntimeError),
+            ('defi-liquidation-radar', lambda m, u: m.request_text(u), '{"ok":true}', RuntimeError),
+            ('eu-ctis-global-recalls-radar', lambda m, u: m._get(u), {'ok': True}, ValueError),
+            ('eu-latam-kyb-company-registry', lambda m, u: m._request(u), {'ok': True}, RuntimeError),
+            ('eu-ted-procurement-tenders', lambda m, u: m._fetch(urllib.request.Request(u)), {'ok': True}, ValueError),
+            ('kalshi-lip-intelligence', lambda m, u: m.request_text(u), '{"ok":true}', RuntimeError),
+            ('openfda-drug-device-recalls', lambda m, u: m._request(u), {'ok': True}, RuntimeError),
+            ('taiwan-semiconductor-monthly-revenue', lambda m, u: m.request_text(u), '{"ok":true}', RuntimeError),
+        ]
+        body = b'{"ok":true}'
+
+        def make_multi_cl_resp(url, cl_values, payload=body):
+            hdrs = Message()
+            for v in cl_values:
+                hdrs.add_header('Content-Length', v)
+            resp = Mock()
+            resp.status = 200
+            resp.getcode = Mock(return_value=200)
+            resp.geturl = Mock(return_value=url)
+            resp.headers = hdrs
+            resp.read = Mock(side_effect=io.BytesIO(payload).read)
+            resp.__enter__ = Mock(return_value=resp)
+            resp.__exit__ = Mock(return_value=False)
+            return resp
+
+        for slug, invoke, expected, err_cls in actor_specs:
+            mod = load(slug)
+            start_url = f'https://{sorted(mod.ALLOWED_HOSTS)[0]}/api/data'
+            # 1) Conflicting duplicate Content-Length headers -> fail closed BEFORE read()
+            with self.subTest(actor=slug, case='duplicate-conflicting-cl'):
+                resp = make_multi_cl_resp(start_url, ['11', '99999999'])
+                with patch.object(urllib.request.OpenerDirector, 'open', return_value=resp):
+                    with self.assertRaises(err_cls):
+                        invoke(mod, start_url)
+                resp.read.assert_not_called()
+            # 2) Comma-separated conflicting Content-Length -> fail closed BEFORE read()
+            with self.subTest(actor=slug, case='comma-conflicting-cl'):
+                resp = make_multi_cl_resp(start_url, ['11, 22'])
+                with patch.object(urllib.request.OpenerDirector, 'open', return_value=resp):
+                    with self.assertRaises(err_cls):
+                        invoke(mod, start_url)
+                resp.read.assert_not_called()
+            # 2b) Blank / whitespace-only Content-Length (alone or paired with valid CL) -> fail closed BEFORE read()
+            for blank_case, blank_hdrs in (
+                ('blank-cl-only', ['   ']),
+                ('blank-cl-duplicate', ['11', '   ']),
+            ):
+                with self.subTest(actor=slug, case=blank_case):
+                    resp = make_multi_cl_resp(start_url, blank_hdrs)
+                    with patch.object(urllib.request.OpenerDirector, 'open', return_value=resp):
+                        with self.assertRaises(err_cls):
+                            invoke(mod, start_url)
+                    resp.read.assert_not_called()
+            # 3) Truncated body (fewer bytes than declared Content-Length) -> fail closed
+            with self.subTest(actor=slug, case='truncated-body-vs-cl'):
+                resp = make_multi_cl_resp(start_url, ['50'])
+                with patch.object(urllib.request.OpenerDirector, 'open', return_value=resp):
+                    with self.assertRaises(err_cls):
+                        invoke(mod, start_url)
+            # 4) Positive control: identical duplicate Content-Length matching body length succeeds
+            with self.subTest(actor=slug, case='identical-duplicate-cl-ok'):
+                resp = make_multi_cl_resp(start_url, ['11', '11'])
+                with patch.object(urllib.request.OpenerDirector, 'open', return_value=resp):
+                    self.assertEqual(invoke(mod, start_url), expected)
+
+    def test_all_nine_actors_block_rfc9602_rfc9637_and_rbndr_ssrf_targets(self):
+        actor_dirs = sorted(ACTORS.glob('*/src/main.py'))
+        self.assertEqual(len(actor_dirs), 9)
+        for main_py in actor_dirs:
+            slug = main_py.parent.parent.name
+            mod = load(slug)
+            for bad in (
+                'https://[5f00::1]/',
+                'https://[5f00:abcd::42]/api',
+                'https://[3fff::1]/',
+                'https://[3fff:fff::1]/api',
+                'https://rbndr.us/',
+                'https://rbndr.us./',
+                'https://7f000001.c0a80001.rbndr.us/secret',
+                'https://sub.rbndr.us./secret',
+            ):
+                with self.subTest(actor=slug, bad=bad):
+                    with self.assertRaises(mod._BlockedUrlError, msg=f'{slug} must block {bad}'):
+                        mod._assert_https(bad)
+
+    def test_all_nine_actors_reject_non_int_and_out_of_range_charged_count(self):
+        actor_dirs = sorted(ACTORS.glob('*/src/main.py'))
+        self.assertEqual(len(actor_dirs), 9)
+        rows = [{'id': '1', 'source': 'TEST', 'reference': 'ref-1'}, {'id': '2', 'source': 'TEST', 'reference': 'ref-2'}]
+        for main_py in actor_dirs:
+            slug = main_py.parent.parent.name
+            mod = load(slug)
+            for bad_count in (True, False, None, 1.0, '2', -1, 3):
+                with self.subTest(actor=slug, charged_count=bad_count):
+                    sdk = Mock()
+                    sdk.get_charging_manager.return_value.calculate_max_event_charge_count_within_limit.return_value = 2
+                    sdk.push_data = AsyncMock(return_value=SimpleNamespace(
+                        charged_count=bad_count,
+                        event_charge_limit_reached=True,
+                    ))
+                    with self.assertRaises(RuntimeError):
+                        asyncio.run(mod._publish(sdk, rows))
+
+    def test_global_recalls_round_robin_interleaving_and_cpsc_null_date_guard(self):
+        actor = load('eu-ctis-global-recalls-radar')
+        now = datetime.now(timezone.utc)
+        recent_iso = (now - timedelta(days=5)).strftime('%Y-%m-%dT00:00:00')
+        fr_payload = {
+            'total_count': 20,
+            'results': [
+                {'numero_fiche': f'FR-{i:02d}', 'libelle': f'French Recall {i}', 'date_publication': recent_iso}
+                for i in range(20)
+            ],
+        }
+        # Include a None RecallDate, a whitespace RecallDate, and a malformed RecallDate alongside 10 valid CPSC notices.
+        cpsc_payload = [
+            {'RecallNumber': 'CPSC-NULL', 'Title': 'Recall with null date', 'RecallDate': None},
+            {'RecallNumber': 'CPSC-EMPTY', 'Title': 'Recall with empty date', 'RecallDate': '   '},
+            {'RecallNumber': 'CPSC-BAD', 'Title': 'Recall with invalid date', 'RecallDate': 'not-a-date'},
+        ] + [
+            {'RecallNumber': f'CPSC-{i:02d}', 'Title': f'US Recall {i}', 'RecallDate': recent_iso}
+            for i in range(10)
+        ]
+        rasff_items = ''.join(
+            f'<item><title>RASFF Alert {i}</title>'
+            f'<link>https://webgate.ec.europa.eu/rasff-window/screen/notification/{200000 + i}</link>'
+            f'<pubDate>Mon, 21 Dec 2026 10:00:00 GMT</pubDate></item>'
+            for i in range(10)
+        )
+        rasff_xml = f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>{rasff_items}</channel></rss>'
+
+        with patch.object(actor, '_get', side_effect=[fr_payload, cpsc_payload, rasff_xml]):
+            rows = actor.collect_records({'mode': 'GLOBAL_RECALLS', 'maxRecords': 20})
+
+        self.assertEqual(len(rows), 20)
+        counts = {}
+        for row in rows:
+            counts[row['source']] = counts.get(row['source'], 0) + 1
+        # Balanced round-robin: 7 FR_RAPPELCONSO, 7 US_CPSC, 6 EU_RASFF (not 20/0/0!)
+        self.assertEqual(counts, {'FR_RAPPELCONSO': 7, 'US_CPSC': 7, 'EU_RASFF': 6})
+        self.assertEqual([r['source'] for r in rows[:6]], [
+            'FR_RAPPELCONSO', 'US_CPSC', 'EU_RASFF', 'FR_RAPPELCONSO', 'US_CPSC', 'EU_RASFF',
+        ])
+        self.assertFalse(rows[0]['partial'])
+        self.assertNotIn('CPSC-NULL', [r['reference'] for r in rows])
+
+    def test_ted_explicit_null_countries_defaults_safely(self):
+        actor = load('eu-ted-procurement-tenders')
+        now = datetime.now(timezone.utc)
+        ted_resp = {'notices': [{'publication-number': '100-2026', 'publication-date': now.date().isoformat(),
+                                 'notice-title': {'eng': 'Null country default test'}}]}
+        with patch.object(actor, '_fetch', return_value=ted_resp) as req:
+            rows = actor.collect_records({'countries': None, 'includeUkFindATender': False, 'maxNotices': 5})
+        self.assertEqual(len(rows), 1)
+        sent_query = json.loads(req.call_args.args[0].data)['query']
+        self.assertIn('buyer-country IN (DEU FRA)', sent_query)
+
+        # Positive control: explicit empty list [] still omits buyer-country filter.
+        with patch.object(actor, '_fetch', return_value=ted_resp) as req_all:
+            rows_all = actor.collect_records({'countries': [], 'includeUkFindATender': False, 'maxNotices': 5})
+        self.assertEqual(len(rows_all), 1)
+        self.assertNotIn('buyer-country IN', json.loads(req_all.call_args.args[0].data)['query'])
 
 
 if __name__=='__main__':

@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -225,6 +226,128 @@ class BenchmarkFeed(unittest.TestCase):
         card = feeds.render_dataset_card(feeds.FEEDS[0], 5, [("id", "string")], "2026-12-26T00:00:00Z")
         self.assertIn("Tempo MPP", card)
         self.assertIn("Base/Solana USDC", card)
+
+    def test_early_slow_feed_does_not_starve_queued_feeds(self):
+        """Bug #14: With 2 workers and 4 feeds, slow feed 0 must NOT starve queued feeds 1-3."""
+        out = self.output.parent
+        release_slow = threading.Event()
+        slow_done = threading.Event()
+        self.addCleanup(release_slow.set)
+
+        four_feeds = feeds.FEEDS[:4]
+        slow_slug = four_feeds[0]["actor_slug"]
+
+        def fake_load(slug):
+            if slug == slow_slug:
+                def _slow(_cfg):
+                    try:
+                        release_slow.wait(timeout=1.0)
+                        return []
+                    finally:
+                        slow_done.set()
+                return SimpleNamespace(collect_records=_slow)
+            return SimpleNamespace(collect_records=lambda _cfg, s=slug: [{"id": f"ok-{s}"}])
+
+        with patch.multiple(
+            feeds,
+            OUT_DIR=out,
+            FEEDS=four_feeds,
+            FEED_TIMEOUT_SECONDS=0.4,
+            LIVE_FEED_MAX_WORKERS=2,
+        ), patch.object(feeds, "load_actor_module", side_effect=fake_load), \
+           redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            receipt, timed_out = feeds._run_live_feeds("2026-12-26T00:00:00Z")
+            self.assertTrue(timed_out)
+            self.assertFalse(slow_done.is_set(), "_run_live_feeds must not wait for hung worker 0")
+            release_slow.set()
+            self.assertTrue(slow_done.wait(timeout=2.0))
+
+        self.assertEqual([r["dataset_slug"] for r in receipt], [f["dataset_slug"] for f in four_feeds])
+        self.assertEqual(receipt[0]["status"], "TIMEOUT")
+        for idx in (1, 2, 3):
+            self.assertEqual(receipt[idx]["status"], "PASS", f"Queued feed {idx} was starved!")
+
+    def test_queued_feeds_receive_full_per_feed_budget_after_earlier_timeout(self):
+        """Bug #14: Queued feeds starting near/after feed 0 timeout still get their own per-feed deadline."""
+        out = self.output.parent
+        release_slow = threading.Event()
+        slow_done = threading.Event()
+        self.addCleanup(release_slow.set)
+
+        four_feeds = feeds.FEEDS[:4]
+        slow_slug = four_feeds[0]["actor_slug"]
+
+        def fake_load(slug):
+            if slug == slow_slug:
+                def _slow(_cfg):
+                    try:
+                        release_slow.wait(timeout=1.5)
+                        return []
+                    finally:
+                        slow_done.set()
+                return SimpleNamespace(collect_records=_slow)
+            def _steady(_cfg, s=slug):
+                time.sleep(0.18)
+                return [{"id": f"ok-{s}"}]
+            return SimpleNamespace(collect_records=_steady)
+
+        with patch.multiple(
+            feeds,
+            OUT_DIR=out,
+            FEEDS=four_feeds,
+            FEED_TIMEOUT_SECONDS=0.4,
+            LIVE_FEED_MAX_WORKERS=2,
+        ), patch.object(feeds, "load_actor_module", side_effect=fake_load), \
+           redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            receipt, timed_out = feeds._run_live_feeds("2026-12-26T00:00:00Z")
+            self.assertTrue(timed_out)
+            release_slow.set()
+            self.assertTrue(slow_done.wait(timeout=2.0))
+
+        self.assertEqual(receipt[0]["status"], "TIMEOUT")
+        for idx in (1, 2, 3):
+            self.assertEqual(receipt[idx]["status"], "PASS", f"Queued feed {idx} failed per-feed deadline!")
+
+    def test_all_workers_hung_cancels_unstarted_queued_feeds_without_hanging(self):
+        """When every worker thread is hung, queued feeds fail closed promptly as TIMEOUT."""
+        out = self.output.parent
+        release = threading.Event()
+        done_events = [threading.Event(), threading.Event()]
+        self.addCleanup(release.set)
+
+        three_feeds = feeds.FEEDS[:3]
+        hung_map = {three_feeds[0]["actor_slug"]: done_events[0], three_feeds[1]["actor_slug"]: done_events[1]}
+
+        def fake_load(slug):
+            if slug in hung_map:
+                ev = hung_map[slug]
+                def _hung(_cfg):
+                    try:
+                        release.wait(timeout=2.0)
+                        return []
+                    finally:
+                        ev.set()
+                return SimpleNamespace(collect_records=_hung)
+            return SimpleNamespace(collect_records=lambda _cfg: [{"id": "queued"}])
+
+        t0 = time.monotonic()
+        with patch.multiple(
+            feeds,
+            OUT_DIR=out,
+            FEEDS=three_feeds,
+            FEED_TIMEOUT_SECONDS=0.15,
+            LIVE_FEED_MAX_WORKERS=2,
+        ), patch.object(feeds, "load_actor_module", side_effect=fake_load), \
+           redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            receipt, timed_out = feeds._run_live_feeds("2026-12-26T00:00:00Z")
+            elapsed = time.monotonic() - t0
+            release.set()
+            for ev in done_events:
+                self.assertTrue(ev.wait(timeout=2.0))
+
+        self.assertTrue(timed_out)
+        self.assertLess(elapsed, 0.8, "Must not stall waiting for all-hung workers")
+        self.assertEqual([r["status"] for r in receipt], ["TIMEOUT", "TIMEOUT", "TIMEOUT"])
 
 
 if __name__ == "__main__":

@@ -26,6 +26,7 @@ ACTORS_DIR = ROOT / "apify_actors"
 OUT_DIR = Path(__file__).resolve().parent / "datasets"
 DEFAULT_MIN_LIVE_FEEDS = 7
 FEED_TIMEOUT_SECONDS = 180
+LIVE_FEED_MAX_WORKERS = 4
 
 FEEDS: list[dict[str, Any]] = [
     {
@@ -457,54 +458,138 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def _run_live_feeds(built_utc: str) -> tuple[list[dict[str, Any]], bool]:
-    from concurrent.futures import ThreadPoolExecutor
+    import threading
+    from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 
     if not FEEDS:
         return [], False
-    live_receipt: list[dict[str, Any]] = []
-    started_at: dict[str, float] = {}
+    pool_size = max(1, min(LIVE_FEED_MAX_WORKERS, len(FEEDS)))
+    started_lock = threading.Lock()
+    started_at: dict[int, float] = {}
+    results_by_idx: dict[int, dict[str, Any]] = {}
     timed_out = False
 
-    def _timed_run(feed: dict[str, Any]) -> dict[str, Any]:
-        started_at[feed["dataset_slug"]] = time.monotonic()
+    def _timed_run(idx: int, feed: dict[str, Any]) -> dict[str, Any]:
+        with started_lock:
+            started_at[idx] = time.monotonic()
         return _run_one_feed(feed, built_utc)
 
-    pool = ThreadPoolExecutor(max_workers=min(4, len(FEEDS)))
+    def _timeout_receipt(feed: dict[str, Any], elapsed_ms: float) -> dict[str, Any]:
+        slug = feed["dataset_slug"]
+        print(
+            f"WARN {slug}: feed timed out after {FEED_TIMEOUT_SECONDS}s ({elapsed_ms}ms)",
+            file=sys.stderr,
+        )
+        return {
+            "dataset_slug": slug,
+            "actor_slug": feed["actor_slug"],
+            "kind": "live",
+            "rows": 0,
+            "status": "TIMEOUT",
+            "error": f"Feed timed out after {FEED_TIMEOUT_SECONDS}s",
+            "elapsed_ms": elapsed_ms,
+        }
+
+    pool = ThreadPoolExecutor(max_workers=pool_size)
     try:
         submitted_at = time.monotonic()
-        futures = [(feed, pool.submit(_timed_run, feed)) for feed in FEEDS]
-        for feed, future in futures:
-            slug = feed["dataset_slug"]
-            t_start = started_at.get(slug)
-            if t_start is not None:
-                remaining = max(0.0, FEED_TIMEOUT_SECONDS - (time.monotonic() - t_start))
-            elif timed_out:
-                remaining = max(0.0, FEED_TIMEOUT_SECONDS - (time.monotonic() - submitted_at))
+        overall_deadline = submitted_at + float(FEED_TIMEOUT_SECONDS) * max(1, len(FEEDS))
+        future_meta: dict[Future[dict[str, Any]], tuple[int, dict[str, Any]]] = {}
+        pending: set[Future[dict[str, Any]]] = set()
+        timed_out_futures: set[Future[dict[str, Any]]] = set()
+
+        for idx, feed in enumerate(FEEDS):
+            fut = pool.submit(_timed_run, idx, feed)
+            future_meta[fut] = (idx, feed)
+            pending.add(fut)
+
+        while pending:
+            now = time.monotonic()
+            for fut in [f for f in pending if f.done()]:
+                idx, feed = future_meta[fut]
+                pending.discard(fut)
+                try:
+                    results_by_idx[idx] = fut.result()
+                except Exception as exc:
+                    results_by_idx[idx] = {
+                        "dataset_slug": feed["dataset_slug"],
+                        "actor_slug": feed["actor_slug"],
+                        "kind": "live",
+                        "rows": 0,
+                        "status": "ERROR",
+                        "error": str(exc)[:180],
+                        "elapsed_ms": round((now - submitted_at) * 1000.0, 1),
+                    }
+
+            if not pending:
+                break
+
+            now = time.monotonic()
+            with started_lock:
+                started_snapshot = dict(started_at)
+
+            started_pending: list[tuple[Future[dict[str, Any]], int, dict[str, Any], float]] = []
+            unstarted_pending: list[tuple[Future[dict[str, Any]], int, dict[str, Any]]] = []
+            for fut in list(pending):
+                if fut.done():
+                    continue
+                idx, feed = future_meta[fut]
+                t_start = started_snapshot.get(idx)
+                if t_start is None:
+                    unstarted_pending.append((fut, idx, feed))
+                elif now - t_start >= FEED_TIMEOUT_SECONDS:
+                    timed_out = True
+                    fut.cancel()
+                    pending.discard(fut)
+                    timed_out_futures.add(fut)
+                    elapsed_ms = round((now - t_start) * 1000.0, 1)
+                    results_by_idx[idx] = _timeout_receipt(feed, elapsed_ms)
+                else:
+                    started_pending.append((fut, idx, feed, t_start))
+
+            live_stuck = {f for f in timed_out_futures if not f.done()}
+            timed_out_futures = live_stuck
+            all_workers_blocked = len(live_stuck) >= pool_size
+            if unstarted_pending and (all_workers_blocked or now >= overall_deadline):
+                remaining_unstarted: list[tuple[Future[dict[str, Any]], int, dict[str, Any]]] = []
+                for fut, idx, feed in unstarted_pending:
+                    if fut.done():
+                        continue
+                    if fut.cancel() or now >= overall_deadline:
+                        timed_out = True
+                        pending.discard(fut)
+                        if not fut.done():
+                            timed_out_futures.add(fut)
+                        elapsed_ms = round((now - submitted_at) * 1000.0, 1)
+                        results_by_idx[idx] = _timeout_receipt(feed, elapsed_ms)
+                    else:
+                        remaining_unstarted.append((fut, idx, feed))
+                unstarted_pending = remaining_unstarted
+
+            if not pending:
+                break
+            if any(f.done() for f in pending):
+                continue
+
+            remaining_deadlines = [
+                max(0.0, FEED_TIMEOUT_SECONDS - (now - t_start))
+                for _, _, _, t_start in started_pending
+            ]
+            overall_remaining = max(0.0, overall_deadline - now)
+            if remaining_deadlines:
+                wait_timeout = min(min(remaining_deadlines), overall_remaining)
             else:
-                remaining = float(FEED_TIMEOUT_SECONDS)
-            try:
-                live_receipt.append(future.result(timeout=remaining))
-            except TimeoutError:
-                timed_out = True
-                future.cancel()
-                elapsed_ms = round(
-                    (time.monotonic() - (t_start if t_start is not None else submitted_at)) * 1000.0, 1
-                )
-                print(
-                    f"WARN {slug}: feed timed out after {FEED_TIMEOUT_SECONDS}s ({elapsed_ms}ms)",
-                    file=sys.stderr,
-                )
-                live_receipt.append({
-                    "dataset_slug": slug,
-                    "actor_slug": feed["actor_slug"],
-                    "kind": "live",
-                    "rows": 0,
-                    "status": "TIMEOUT",
-                    "error": f"Feed timed out after {FEED_TIMEOUT_SECONDS}s",
-                    "elapsed_ms": elapsed_ms,
-                })
+                wait_timeout = min(float(FEED_TIMEOUT_SECONDS), overall_remaining)
+
+            if unstarted_pending and len(started_pending) + len(live_stuck) < pool_size:
+                wait_timeout = min(wait_timeout, 0.01)
+
+            watch: set[Future[dict[str, Any]]] = pending | live_stuck
+            wait(watch, timeout=max(0.001, wait_timeout), return_when=FIRST_COMPLETED)
     finally:
         pool.shutdown(wait=not timed_out, cancel_futures=timed_out)
+
+    live_receipt = [results_by_idx[idx] for idx in range(len(FEEDS))]
     return live_receipt, timed_out
 
 

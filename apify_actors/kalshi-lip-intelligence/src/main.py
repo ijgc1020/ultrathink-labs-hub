@@ -73,12 +73,15 @@ def _gunzip_bounded(raw, limit):
 
 def _read_bounded_bytes(response, limit):
     resp_headers = getattr(response, "headers", None) or {}
-    cl_hdr = str(resp_headers.get("Content-Length", "") or "").strip()
-    if cl_hdr.isascii() and cl_hdr.isdigit() and int(cl_hdr) > limit:
-        raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")
+    expected_len = _parse_content_length(
+        resp_headers, limit, RuntimeError,
+        'The source response exceeded the safe size limit. Narrow the request.', 'The source returned conflicting or invalid Content-Length.',
+    )
     raw = response.read(limit + 1)
     if len(raw) > limit:
-        raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")
+        raise RuntimeError('The source response exceeded the safe size limit. Narrow the request.')
+    if expected_len is not None and len(raw) != expected_len:
+        raise RuntimeError('The source returned conflicting or invalid Content-Length.')
     encoding = str(resp_headers.get("Content-Encoding", "") or "").strip().lower()
     if encoding in ("gzip", "x-gzip"):
         return _gunzip_bounded(raw, limit)
@@ -94,15 +97,41 @@ class _BlockedUrlError(ValueError):
 _BLOCKED_HOST_SUFFIXES = (
     ".localhost", ".local", ".internal", ".intranet", ".corp", ".lan", ".arpa", ".metadata.goog",
     ".nip.io", ".sslip.io", ".xip.io", ".localtest.me", ".lvh.me", ".vcap.me",
-    ".traefik.me", ".localho.st",
+    ".traefik.me", ".localho.st", ".rbndr.us",
 )
 _BLOCKED_HOSTS = frozenset({
     "localhost", "metadata.google.internal", "metadata.goog", "metadata.azure.com",
-    "localtest.me", "lvh.me", "vcap.me", "traefik.me", "localho.st",
+    "localtest.me", "lvh.me", "vcap.me", "traefik.me", "localho.st", "rbndr.us",
 })
 _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
 _EXTRA_BLOCKED_V4 = (_CGNAT_NET, ipaddress.ip_network("192.88.99.0/24"))
-_EXTRA_BLOCKED_V6 = (ipaddress.ip_network("fec0::/10"), ipaddress.ip_network("2001:20::/28"))
+_EXTRA_BLOCKED_V6 = (
+    ipaddress.ip_network("fec0::/10"),
+    ipaddress.ip_network("2001:20::/28"),
+    ipaddress.ip_network("5f00::/16"),
+    ipaddress.ip_network("3fff::/20"),
+)
+
+
+def _parse_content_length(resp_headers, limit: int, err_cls, oversized_msg: str, invalid_msg: str) -> int | None:
+    if hasattr(resp_headers, "get_all"):
+        raw_values = resp_headers.get_all("Content-Length")
+        values = [str(v).strip() for v in raw_values] if raw_values else []
+    else:
+        raw_v = resp_headers.get("Content-Length")
+        values = [str(raw_v).strip()] if raw_v is not None else []
+    if not values:
+        return None
+    parts = [p.strip() for v in values for p in v.split(",")]
+    if any(not (p.isascii() and p.isdigit()) for p in parts):
+        raise err_cls(invalid_msg)
+    unique = {int(p) for p in parts}
+    if len(unique) != 1:
+        raise err_cls(invalid_msg)
+    declared = next(iter(unique))
+    if declared > limit:
+        raise err_cls(oversized_msg)
+    return declared
 
 
 def _assert_https(url: str, allowed_hosts: frozenset[str] | None = None) -> str:
@@ -225,8 +254,12 @@ def get_json(url, timeout=15):
 
 
 KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
-MARKET_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,159}")
+MARKET_RE = re.compile(r"(?!.*\.\.)[a-zA-Z0-9][a-zA-Z0-9._-]{0,159}")
 LOOKUP_ERRORS = (OSError, RuntimeError, ValueError, TypeError, AttributeError)
+
+
+def _valid_kalshi_id(value: str) -> bool:
+    return isinstance(value, str) and ".." not in value and bool(MARKET_RE.fullmatch(value))
 
 
 def score_side(levels_desc, target_size, df):
@@ -266,7 +299,7 @@ def program_data(program, now):
         return None
     ticker = str(program.get("market_ticker") or "")
     series = str(program.get("series_ticker") or "")
-    if not MARKET_RE.fullmatch(ticker) or (series and not MARKET_RE.fullmatch(series)):
+    if not _valid_kalshi_id(ticker) or (series and not _valid_kalshi_id(series)):
         return None
     reward = amount(program.get("period_reward"))
     target = amount(program.get("target_size_fp") or program.get("target_size"))
@@ -380,6 +413,8 @@ def collect_records(cfg):
     unique_series = list(dict.fromkeys(r["series"] for r in selected if r["series"]))
 
     def _fetch_fee(series_name):
+        if not _valid_kalshi_id(series_name):
+            return series_name, "unknown"
         try:
             info = get_json(KALSHI + "/series/" + series_name, timeout=8)["series"]
             return series_name, str(info.get("fee_type") or "unknown")
@@ -406,6 +441,8 @@ def collect_records(cfg):
 
     def _fetch_book(item):
         row, fee = item
+        if not _valid_kalshi_id(row["ticker"]):
+            return row, fee, None, True
         try:
             data = get_json(KALSHI + "/markets/" + row["ticker"] + "/orderbook", timeout=10)
             sides = estimate_sides(row, data.get("orderbook_fp"), budget)
@@ -454,6 +491,8 @@ async def _publish(actor, rows):
             return confirmed, True
         batch = rows[confirmed:confirmed + size]
         result = await actor.push_data(batch, charged_event_name=EVENT)
+        if type(result.charged_count) is not int or not 0 <= result.charged_count <= size:
+            raise RuntimeError('Invalid event count. Check the dataset and charges before retrying.')
         if result.charged_count != size:
             if not result.event_charge_limit_reached:
                 raise RuntimeError('Unexpected event count. Check pricing and dataset before retrying.')

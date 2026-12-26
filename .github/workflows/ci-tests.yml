@@ -24,7 +24,7 @@ jobs:
           python-version: '3.12'
       - name: Run Python static analysis (Ruff and Bandit SAST)
         run: |
-          pip install --no-cache-dir ruff bandit
+          pip install --no-cache-dir "ruff>=0.15,<1.0" "bandit>=1.9,<2.0"
           ruff check --select E9,F,B .
           bandit -r -ll apify_actors scripts
       - name: Run Unified Ecosystem Contract Parity Gate
