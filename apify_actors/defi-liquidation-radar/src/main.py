@@ -75,12 +75,12 @@ class _BlockedUrlError(ValueError):
 
 
 _BLOCKED_HOST_SUFFIXES = (
-    ".localhost", ".local", ".internal", ".lan", ".arpa", ".metadata.goog",
+    ".localhost", ".local", ".internal", ".intranet", ".corp", ".lan", ".arpa", ".metadata.goog",
     ".nip.io", ".sslip.io", ".xip.io", ".localtest.me", ".lvh.me", ".vcap.me",
     ".traefik.me", ".localho.st",
 )
 _BLOCKED_HOSTS = frozenset({
-    "localhost", "metadata.google.internal", "metadata.goog",
+    "localhost", "metadata.google.internal", "metadata.goog", "metadata.azure.com",
     "localtest.me", "lvh.me", "vcap.me", "traefik.me", "localho.st",
 })
 _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")

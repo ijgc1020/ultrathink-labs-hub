@@ -132,6 +132,9 @@ class RecallCases(Offline):
             'https://localhost/secret',
             'https://service.local/secret',
             'https://metadata.google.internal/computeMetadata/v1/',
+            'https://metadata.azure.com/metadata/instance',
+            'https://service.intranet/secret',
+            'https://internal.corp/secret',
             'https://127.0.0.1/admin',
             'https://10.0.0.1/internal',
             'https://172.16.0.1/internal',
@@ -170,6 +173,28 @@ class RecallCases(Offline):
                 with self.subTest(actor=slug, url=url), self.assertRaisesRegex(ValueError, 'single-label'):
                     mod._assert_https(url, allowed_hosts=None)
 
+    def test_all_actors_assert_https_rejects_cloud_and_corporate_denylist_hosts(self):
+        slugs = [
+            'ats-direct-jobs-api',
+            'biotech-fda-catalyst-radar',
+            'defi-liquidation-radar',
+            'eu-ctis-global-recalls-radar',
+            'eu-latam-kyb-company-registry',
+            'eu-ted-procurement-tenders',
+            'kalshi-lip-intelligence',
+            'openfda-drug-device-recalls',
+            'taiwan-semiconductor-monthly-revenue',
+        ]
+        for slug in slugs:
+            mod = load(slug)
+            for url in (
+                'https://metadata.azure.com/metadata/instance',
+                'https://service.intranet/secret',
+                'https://internal.corp/secret',
+            ):
+                with self.subTest(actor=slug, url=url), self.assertRaisesRegex(ValueError, 'Blocked disallowed host'):
+                    mod._assert_https(url, allowed_hosts=None)
+
     def test_all_actors_block_unsafe_redirects_before_second_socket_open(self):
         import urllib.request
         import urllib.response
@@ -191,6 +216,9 @@ class RecallCases(Offline):
             'https://169.254.169.254/latest/meta-data',
             'https://127.0.0.1/',
             'https://metadata.google.internal/computeMetadata/v1/',
+            'https://metadata.azure.com/metadata/instance',
+            'https://service.intranet/secret',
+            'https://internal.corp/secret',
             'https://[::1]/',
             'https://user:pass@example.com/secret',
             'https://127.0.0.1.nip.io/',
