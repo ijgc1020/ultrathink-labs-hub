@@ -103,6 +103,7 @@ jobs:
                           folder_path=str(root / feed["dataset_slug"]),
                           repo_id=repo_id,
                           repo_type="dataset",
+                          delete_patterns=["ultrathink-*.parquet"],
                           commit_message=f"Daily Parquet sample refresh ({manifest['built_utc']})",
                       )
                       info = api.dataset_info(repo_id=repo_id)

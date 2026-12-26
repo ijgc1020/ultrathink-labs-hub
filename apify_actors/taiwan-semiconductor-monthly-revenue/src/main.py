@@ -48,6 +48,8 @@ _BLOCKED_HOSTS = frozenset({
     "localtest.me", "lvh.me", "vcap.me", "traefik.me", "localho.st",
 })
 _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
+_EXTRA_BLOCKED_V4 = (_CGNAT_NET, ipaddress.ip_network("192.88.99.0/24"))
+_EXTRA_BLOCKED_V6 = (ipaddress.ip_network("fec0::/10"), ipaddress.ip_network("2001:20::/28"))
 
 
 def _gunzip_bounded(raw: bytes, limit: int) -> bytes:
@@ -91,8 +93,11 @@ def _assert_https(url: str, allowed_hosts: frozenset[str] | None = None) -> str:
         raise _BlockedUrlError("Blocked URL with invalid port.") from None
     if port not in (None, 443):
         raise _BlockedUrlError(f"Blocked non-standard HTTPS port: {port}")
-    host = (parsed.hostname or "").rstrip(".").lower()
-    if not host or "%" in host or ".." in host or host in _BLOCKED_HOSTS or host.endswith(_BLOCKED_HOST_SUFFIXES):
+    raw_host = (parsed.hostname or "").lower()
+    if ".." in raw_host:
+        raise _BlockedUrlError(f"Blocked disallowed host: {raw_host!r}")
+    host = raw_host[:-1] if raw_host.endswith(".") else raw_host
+    if not host or "%" in host or host in _BLOCKED_HOSTS or host.endswith(_BLOCKED_HOST_SUFFIXES):
         raise _BlockedUrlError(f"Blocked disallowed host: {host!r}")
     try:
         ip = ipaddress.ip_address(host)
@@ -107,9 +112,11 @@ def _assert_https(url: str, allowed_hosts: frozenset[str] | None = None) -> str:
         if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
             candidates.append(ip.ipv4_mapped)
         for addr in candidates:
-            if (addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_multicast
-                    or addr.is_reserved or addr.is_unspecified
-                    or (isinstance(addr, ipaddress.IPv4Address) and addr in _CGNAT_NET)):
+            if (not addr.is_global or getattr(addr, "is_site_local", False)
+                    or addr.is_private or addr.is_loopback or addr.is_link_local
+                    or addr.is_multicast or addr.is_reserved or addr.is_unspecified
+                    or (isinstance(addr, ipaddress.IPv4Address) and any(addr in n for n in _EXTRA_BLOCKED_V4))
+                    or (isinstance(addr, ipaddress.IPv6Address) and any(addr in n for n in _EXTRA_BLOCKED_V6))):
                 raise _BlockedUrlError(f"Blocked non-public IP address: {host!r}")
     if allowed_hosts is not None and host not in allowed_hosts:
         raise _BlockedUrlError(f"Blocked host outside allowlist: {host!r}")
@@ -163,6 +170,11 @@ def request_text(url, payload=None, timeout=15, agent="UltrathinkLabs/1.2", limi
             resp_headers = getattr(response, "headers", None) or {}
             if status != 200 or resp_headers.get("Content-Range"):
                 raise RuntimeError("TWSE returned an incomplete response.")
+            length_hdr = resp_headers.get("Content-Length")
+            if length_hdr is not None:
+                s_len = str(length_hdr).strip()
+                if s_len.isascii() and s_len.isdigit() and int(s_len) > limit:
+                    raise RuntimeError("The source response exceeded the safe size limit. Narrow the request.")
             raw = response.read(limit + 1)
             length = resp_headers.get("Content-Length")
             if length is not None and str(len(raw)) != str(length).strip():

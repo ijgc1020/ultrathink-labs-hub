@@ -576,5 +576,41 @@ class TenderCases(Offline):
             with self.assertRaises(RuntimeError):
                 self.actor.collect_records({'daysBack': 2})
 
+
+class OmegaV4ActorSecurityTests(unittest.TestCase):
+    def test_all_nine_actors_block_trailing_double_dot_and_non_global_ips(self):
+        actor_dirs = sorted(ACTORS.glob('*/src/main.py'))
+        self.assertEqual(len(actor_dirs), 9)
+        for main_py in actor_dirs:
+            slug = main_py.parent.parent.name
+            mod = load(slug)
+            allowed = next(iter(mod.ALLOWED_HOSTS))
+            for bad in (
+                f'https://{allowed}../v1',
+                f'https://{allowed}.../v1',
+                'https://[fec0::1]/',
+                'https://[2001:20::1]/',
+                'https://192.88.99.1/',
+            ):
+                with self.assertRaises(mod._BlockedUrlError, msg=f'{slug} must block {bad}'):
+                    mod._assert_https(bad, allowed_hosts=mod.ALLOWED_HOSTS if allowed in bad else None)
+
+    def test_taiwan_actor_rejects_oversized_content_length_before_reading(self):
+        mod = load('taiwan-semiconductor-monthly-revenue')
+        hdrs = Message()
+        hdrs['Content-Length'] = '50000000'
+        resp = Mock()
+        resp.status = 200
+        resp.getcode = Mock(return_value=200)
+        resp.geturl = Mock(return_value='https://openapi.twse.com.tw/v1/opendata/t187ap05_L')
+        resp.headers = hdrs
+        resp.read = Mock(side_effect=AssertionError('must reject oversized Content-Length before calling read()'))
+        resp.__enter__ = Mock(return_value=resp)
+        resp.__exit__ = Mock(return_value=False)
+        with patch('urllib.request.OpenerDirector.open', return_value=resp):
+            with self.assertRaises(RuntimeError):
+                mod.request_text('https://openapi.twse.com.tw/v1/opendata/t187ap05_L', limit=1024)
+
+
 if __name__=='__main__':
     unittest.main()
