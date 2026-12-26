@@ -584,16 +584,41 @@ class OmegaV4ActorSecurityTests(unittest.TestCase):
         for main_py in actor_dirs:
             slug = main_py.parent.parent.name
             mod = load(slug)
-            allowed = next(iter(mod.ALLOWED_HOSTS))
-            for bad in (
-                f'https://{allowed}../v1',
-                f'https://{allowed}.../v1',
-                'https://[fec0::1]/',
-                'https://[2001:20::1]/',
-                'https://192.88.99.1/',
+            allowed = sorted(mod.ALLOWED_HOSTS)[0]
+            # Positive control: standard host and single FQDN trailing dot remain valid.
+            self.assertEqual(
+                mod._assert_https(f'https://{allowed}/v1', allowed_hosts=mod.ALLOWED_HOSTS),
+                f'https://{allowed}/v1',
+            )
+            self.assertEqual(
+                mod._assert_https(f'https://{allowed}./v1', allowed_hosts=mod.ALLOWED_HOSTS),
+                f'https://{allowed}./v1',
+            )
+            for bad, use_allowlist in (
+                (f'https://{allowed}../', True),
+                (f'https://{allowed}../v1', True),
+                (f'https://{allowed}.../v1', True),
+                ('https://example.com../', False),
+                ('https://example.com../v1', False),
+                ('https://./', False),
+                ('https://[fec0::1]/', False),
+                ('https://[2001:20::1]/', False),
+                ('https://192.88.99.1/', False),
             ):
-                with self.assertRaises(mod._BlockedUrlError, msg=f'{slug} must block {bad}'):
-                    mod._assert_https(bad, allowed_hosts=mod.ALLOWED_HOSTS if allowed in bad else None)
+                with self.subTest(actor=slug, bad=bad):
+                    with self.assertRaises(ValueError, msg=f'{slug} must block {bad}') as ctx:
+                        mod._assert_https(bad, allowed_hosts=mod.ALLOWED_HOSTS if use_allowlist else None)
+                    self.assertIsInstance(ctx.exception, mod._BlockedUrlError)
+
+    def test_kalshi_actor_uses_canonical_elections_api_host(self):
+        mod = load('kalshi-lip-intelligence')
+        self.assertEqual(mod.KALSHI, 'https://api.elections.kalshi.com/trade-api/v2')
+        self.assertIn('api.elections.kalshi.com', mod.ALLOWED_HOSTS)
+        self.assertIn('external-api.kalshi.com', mod.ALLOWED_HOSTS)
+        self.assertEqual(
+            mod._assert_https('https://api.elections.kalshi.com/trade-api/v2/incentive_programs', allowed_hosts=mod.ALLOWED_HOSTS),
+            'https://api.elections.kalshi.com/trade-api/v2/incentive_programs',
+        )
 
     def test_taiwan_actor_rejects_oversized_content_length_before_reading(self):
         mod = load('taiwan-semiconductor-monthly-revenue')
@@ -610,6 +635,7 @@ class OmegaV4ActorSecurityTests(unittest.TestCase):
         with patch('urllib.request.OpenerDirector.open', return_value=resp):
             with self.assertRaises(RuntimeError):
                 mod.request_text('https://openapi.twse.com.tw/v1/opendata/t187ap05_L', limit=1024)
+        resp.read.assert_not_called()
 
 
 if __name__=='__main__':

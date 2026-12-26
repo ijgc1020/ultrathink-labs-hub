@@ -273,6 +273,31 @@ test('fails closed on missing Content-Type, mismatched domain/origin, and invali
     () => runGeoPreflight({ domain: 'eurocompliancestudio.com', fetchImpl: inconsistent404Fetch }),
     (err) => err instanceof PreflightError && /inconsistent/i.test(err.message),
   );
+
+  // Defense-in-depth: even if a custom fetch implementation ignores redirect:'error' and returns
+  // a 200 JSON response with redirected:true, fetchJsonBounded MUST fail closed.
+  const redirectedFetch = async () => ({
+    status: 200,
+    redirected: true,
+    headers: new Headers({ 'content-type': 'application/json' }),
+    body: { cancel: async () => {} },
+    text: async () => JSON.stringify({
+      data: [{
+        domain: 'eurocompliancestudio.com',
+        url: 'https://eurocompliancestudio.com',
+        http_status: 200,
+        has_ucp_manifest: true,
+        ucp_valid: true,
+        has_llms_txt: true,
+        blocked_ai_bots: [],
+        agentic_commerce_score: 95,
+      }],
+    }),
+  });
+  await assert.rejects(
+    () => runGeoPreflight({ domain: 'eurocompliancestudio.com', fetchImpl: redirectedFetch }),
+    (err) => err instanceof PreflightError && /redirected/i.test(err.message),
+  );
 });
 
 test('runs /v1/ucp-audit and /v1/eu-site-compliance sequentially (maxInFlight === 1)', async () => {

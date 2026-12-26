@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: weekly-ucp-benchmark
+  cancel-in-progress: false
+
 jobs:
   benchmark:
     runs-on: ubuntu-latest
@@ -15,17 +19,71 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
       - name: Run Top-100 Global UCP/A2A/llms.txt Benchmark
         run: python scripts/benchmark_top100_ucp_geo.py
+      - name: Validate freshly generated benchmark JSON structure
+        run: |
+          python - << 'PY'
+          import json
+          from datetime import datetime
+          from pathlib import Path
+
+          path = Path("data/ucp_geo_benchmark_top100.json")
+          payload = json.loads(path.read_text(encoding="utf-8"))
+          if not isinstance(payload, dict):
+              raise SystemExit("Benchmark root must be a JSON object.")
+          meta = payload.get("meta")
+          rows = payload.get("rows")
+          if not isinstance(meta, dict) or not isinstance(rows, list) or len(rows) != 100:
+              raise SystemExit(f"Expected meta dict and 100 rows, got {type(meta).__name__}/{len(rows) if isinstance(rows, list) else type(rows).__name__}.")
+          if meta.get("brands_audited") != 100:
+              raise SystemExit(f"Unexpected brands_audited: {meta.get('brands_audited')!r}")
+          datetime.strptime(str(meta.get("measured_at_utc", "")), "%Y-%m-%dT%H:%M:%SZ")
+          complete = meta.get("complete_count")
+          partial = meta.get("partial_count")
+          if type(complete) is not int or type(partial) is not int or complete + partial != 100 or complete < 75 or partial > 25:
+              raise SystemExit(f"Invalid complete/partial counts: {complete}/{partial}")
+          avg = meta.get("avg_score")
+          if isinstance(avg, bool) or not isinstance(avg, (int, float)) or not 0 <= avg <= 100:
+              raise SystemExit(f"Invalid avg_score: {avg!r}")
+          cov = meta.get("coverage")
+          if not isinstance(cov, dict) or set(cov.keys()) != {"ucp", "llms_txt", "robots", "a2a"}:
+              raise SystemExit(f"Invalid coverage keys: {cov!r}")
+          if any(type(v) is not int or not 0 <= v <= 100 for v in cov.values()):
+              raise SystemExit(f"Invalid coverage values: {cov!r}")
+          seen = set()
+          for row in rows:
+              if not isinstance(row, dict):
+                  raise SystemExit("Every benchmark row must be an object.")
+              domain = row.get("domain")
+              if not isinstance(domain, str) or not domain.strip() or domain.casefold() in seen:
+                  raise SystemExit(f"Invalid or duplicate domain: {domain!r}")
+              seen.add(domain.casefold())
+              is_partial = row.get("partial")
+              unavail = row.get("unavailable")
+              if not isinstance(is_partial, bool) or not isinstance(unavail, list) or bool(unavail) is not is_partial:
+                  raise SystemExit(f"Inconsistent partial/unavailable on {domain}: {is_partial!r}/{unavail!r}")
+              score = row.get("score")
+              if is_partial:
+                  if score is not None:
+                      raise SystemExit(f"Partial row {domain} must have null score, got {score!r}")
+              elif type(score) is not int or not 0 <= score <= 100:
+                  raise SystemExit(f"Complete row {domain} has invalid score: {score!r}")
+          print(f"VALIDATED {path}: 100 rows ({complete} complete, {partial} partial, avg={avg})")
+          PY
       - name: Verify benchmark unit tests before committing
         run: python -m unittest discover -s test -p 'test_benchmark.py' -v
       - name: Commit updated JSON benchmark if changed
         run: |
           git config user.name "ultrathink-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add data/ucp_geo_benchmark_top100.json || true
-          git diff --cached --quiet || (git commit -m "chore(benchmark): weekly Top-100 Google UCP, A2A & /llms.txt refresh" && git push)
+          git add data/ucp_geo_benchmark_top100.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(benchmark): weekly Top-100 Google UCP, A2A & /llms.txt refresh"
+            git pull --rebase origin main
+            git push
+          fi

@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 ACTORS_DIR = ROOT / "apify_actors"
 OUT_DIR = Path(__file__).resolve().parent / "datasets"
 DEFAULT_MIN_LIVE_FEEDS = 7
+FEED_TIMEOUT_SECONDS = 180
 
 FEEDS: list[dict[str, Any]] = [
     {
@@ -112,16 +113,35 @@ def load_actor_module(actor_slug: str):
     return mod
 
 
+def _scalar_kind(value: Any) -> str:
+    if isinstance(value, bool):
+        return "bool"
+    if isinstance(value, int | float):
+        return "number"
+    if isinstance(value, str):
+        return "str"
+    return type(value).__name__
+
+
 def normalize_for_parquet(rows: list[dict[str, Any]]) -> pd.DataFrame:
     cleaned: list[dict[str, Any]] = []
+    col_kinds: dict[str, set[str]] = {}
     for row in rows:
         flat: dict[str, Any] = {}
         for k, v in row.items():
             if isinstance(v, dict | list):
-                flat[k] = json.dumps(v, ensure_ascii=False, allow_nan=False)
-            else:
-                flat[k] = v
+                v = json.dumps(v, ensure_ascii=False, allow_nan=False)
+            flat[k] = v
+            if v is not None:
+                col_kinds.setdefault(k, set()).add(_scalar_kind(v))
         cleaned.append(flat)
+    mixed_cols = {k for k, kinds in col_kinds.items() if len(kinds) > 1}
+    if mixed_cols:
+        for flat in cleaned:
+            for k in mixed_cols:
+                v = flat.get(k)
+                if v is not None and not isinstance(v, str):
+                    flat[k] = str(v)
     return pd.DataFrame(cleaned)
 
 
@@ -178,7 +198,7 @@ For commercial rights, **full historical Parquet partitions**, automated daily s
 1. **Apify Store (Pay-Per-Event):** `https://apify.com/ultrathink-labs/{feed['actor_slug']}`
 2. **RapidAPI Hub (Commercial REST API Plans):** `https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrathink-edge-data-seo-geo-api/pricing`
 3. **EuroCompliance Studio & Remote MCP (50 REST APIs, 41 MCP Tools):** `https://eurocompliancestudio.com` · `https://api.eurocompliancestudio.com/mcp`
-4. **x402 Pay-Per-Call Agent APIs (Base & Solana USDC):** `https://api.eurocompliancestudio.com/.well-known/x402`
+4. **x402 & Tempo MPP Pay-Per-Call Agent APIs (Base/Solana USDC & Tempo MPP):** `https://api.eurocompliancestudio.com/.well-known/x402`
 """
 
 
@@ -436,14 +456,63 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
-def main(argv: list[str] | None = None) -> None:
+def _run_live_feeds(built_utc: str) -> tuple[list[dict[str, Any]], bool]:
     from concurrent.futures import ThreadPoolExecutor
 
+    if not FEEDS:
+        return [], False
+    live_receipt: list[dict[str, Any]] = []
+    started_at: dict[str, float] = {}
+    timed_out = False
+
+    def _timed_run(feed: dict[str, Any]) -> dict[str, Any]:
+        started_at[feed["dataset_slug"]] = time.monotonic()
+        return _run_one_feed(feed, built_utc)
+
+    pool = ThreadPoolExecutor(max_workers=min(4, len(FEEDS)))
+    try:
+        submitted_at = time.monotonic()
+        futures = [(feed, pool.submit(_timed_run, feed)) for feed in FEEDS]
+        for feed, future in futures:
+            slug = feed["dataset_slug"]
+            t_start = started_at.get(slug)
+            if t_start is not None:
+                remaining = max(0.0, FEED_TIMEOUT_SECONDS - (time.monotonic() - t_start))
+            elif timed_out:
+                remaining = max(0.0, FEED_TIMEOUT_SECONDS - (time.monotonic() - submitted_at))
+            else:
+                remaining = float(FEED_TIMEOUT_SECONDS)
+            try:
+                live_receipt.append(future.result(timeout=remaining))
+            except TimeoutError:
+                timed_out = True
+                future.cancel()
+                elapsed_ms = round(
+                    (time.monotonic() - (t_start if t_start is not None else submitted_at)) * 1000.0, 1
+                )
+                print(
+                    f"WARN {slug}: feed timed out after {FEED_TIMEOUT_SECONDS}s ({elapsed_ms}ms)",
+                    file=sys.stderr,
+                )
+                live_receipt.append({
+                    "dataset_slug": slug,
+                    "actor_slug": feed["actor_slug"],
+                    "kind": "live",
+                    "rows": 0,
+                    "status": "TIMEOUT",
+                    "error": f"Feed timed out after {FEED_TIMEOUT_SECONDS}s",
+                    "elapsed_ms": elapsed_ms,
+                })
+    finally:
+        pool.shutdown(wait=not timed_out, cancel_futures=timed_out)
+    return live_receipt, timed_out
+
+
+def main(argv: list[str] | None = None, *, _exit_on_timeout: bool = False) -> None:
     args = _parse_args(argv)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     built_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        live_receipt: list[dict[str, Any]] = list(pool.map(lambda f: _run_one_feed(f, built_utc), FEEDS))
+    live_receipt, timed_out = _run_live_feeds(built_utc)
 
     # A failed snapshot must appear in the manifest even with --allow-partial.
     t0 = time.perf_counter()
@@ -482,25 +551,33 @@ def main(argv: list[str] | None = None) -> None:
         f"SUMMARY: live={live_passed}/{live_total}, benchmark={benchmark_info['status']}, "
         f"total={total_passed}/{len(receipt)} Parquet datasets built & verified -> {manifest_path}"
     )
+
+    exit_code = 0
     if benchmark_info["status"] != "PASS":
         print(
             f"ERROR: Deterministic benchmark dataset failed ({benchmark_info.get('error', 'unknown error')}).",
             file=sys.stderr,
         )
-        sys.exit(1)
-    if not args.allow_partial:
+        exit_code = 1
+    elif not args.allow_partial:
         if total_passed < len(receipt):
-            sys.exit(1)
-        return
-    if live_total > 0 and live_passed < args.min_live_feeds:
+            exit_code = 1
+    elif live_total > 0 and live_passed < args.min_live_feeds:
         print(
             f"ERROR: Only {live_passed}/{live_total} live feeds passed (minimum required: {args.min_live_feeds}).",
             file=sys.stderr,
         )
-        sys.exit(1)
-    if total_passed == 0:
-        sys.exit(1)
+        exit_code = 1
+    elif total_passed == 0:
+        exit_code = 1
+
+    if _exit_on_timeout and timed_out:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(exit_code)
+    if exit_code != 0:
+        sys.exit(exit_code)
 
 
 if __name__ == "__main__":
-    main()
+    main(_exit_on_timeout=True)

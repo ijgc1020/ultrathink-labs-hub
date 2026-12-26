@@ -122,10 +122,10 @@ def _assert_https(url: str, allowed_hosts: frozenset[str] | None = None) -> str:
     if port not in (None, 443):
         raise _BlockedUrlError(f"Blocked non-standard HTTPS port: {port}")
     raw_host = (parsed.hostname or "").lower()
-    if ".." in raw_host:
+    if not raw_host or ".." in raw_host or "%" in raw_host:
         raise _BlockedUrlError(f"Blocked disallowed host: {raw_host!r}")
     host = raw_host[:-1] if raw_host.endswith(".") else raw_host
-    if not host or "%" in host or host in _BLOCKED_HOSTS or host.endswith(_BLOCKED_HOST_SUFFIXES):
+    if not host or host in _BLOCKED_HOSTS or host.endswith(_BLOCKED_HOST_SUFFIXES):
         raise _BlockedUrlError(f"Blocked disallowed host: {host!r}")
     try:
         ip = ipaddress.ip_address(host)
@@ -167,7 +167,7 @@ class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, target)
 
 
-ALLOWED_HOSTS = frozenset({"external-api.kalshi.com"})
+ALLOWED_HOSTS = frozenset({"api.elections.kalshi.com", "external-api.kalshi.com"})
 _DEFAULT_HTTPS_OPENER = urllib.request.build_opener(_HttpsOnlyRedirectHandler(allowed_hosts=ALLOWED_HOSTS))
 
 
@@ -224,7 +224,7 @@ def get_json(url, timeout=15):
     return json.loads(request_text(url, timeout=timeout))
 
 
-KALSHI = "https://external-api.kalshi.com/trade-api/v2"
+KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
 MARKET_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,159}")
 LOOKUP_ERRORS = (OSError, RuntimeError, ValueError, TypeError, AttributeError)
 

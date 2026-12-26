@@ -110,6 +110,10 @@ export async function fetchJsonBounded(url, { fetchImpl = globalThis.fetch, time
   } catch {
     throw new PreflightError('Could not reach api.eurocompliancestudio.com. Retry the preflight.');
   }
+  if (response.redirected) {
+    response.body?.cancel?.().catch?.(() => {});
+    throw new PreflightError(`Gateway redirected request unexpectedly for ${new URL(url).pathname}.`);
+  }
   if (response.status !== 200) {
     response.body?.cancel?.().catch?.(() => {});
     throw new PreflightError(`Gateway returned HTTP ${response.status} for ${new URL(url).pathname}.`);

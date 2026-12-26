@@ -309,9 +309,19 @@ def fetch_text(url, accept="*/*", timeout=6.5, retries=1):
                 headers = response.headers
                 if response.status != 200 or _incomplete(headers):
                     return unknown
-                length = headers.get("Content-Length")
-                if length is not None and (not length.isdecimal() or int(length) > MAX_BYTES):
-                    return unknown
+                cl_values = (
+                    headers.get_all("Content-Length")
+                    if hasattr(headers, "get_all")
+                    else ([headers["Content-Length"]] if "Content-Length" in headers else None)
+                )
+                length = None
+                if cl_values:
+                    normalized_lengths = [str(v).strip() for v in cl_values]
+                    if len(set(normalized_lengths)) != 1:
+                        return unknown
+                    length = normalized_lengths[0]
+                    if not length.isascii() or not length.isdecimal() or int(length) > MAX_BYTES:
+                        return unknown
                 raw = response.read(MAX_BYTES + 1)
                 if len(raw) > MAX_BYTES or (length is not None and int(length) != len(raw)):
                     return unknown

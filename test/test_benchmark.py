@@ -158,6 +158,42 @@ class BenchmarkTests(unittest.TestCase):
                 self.assertEqual(bench.fetch_text(URL), (0, "", ""))
                 self.assertEqual(build.return_value.open.call_count, 1)
 
+    def test_content_length_rejects_non_ascii_and_conflicting_duplicates(self):
+        body = b"User-agent: *\nAllow: /"
+        self.assertEqual(len(body), 22)
+        arabic_22 = "\u0662\u0662"
+        self.assertTrue(arabic_22.isdecimal())
+        self.assertEqual(int(arabic_22), len(body))
+
+        # Non-ASCII decimal Content-Length must be rejected BEFORE reading body.
+        non_ascii_resp = response(body)
+        non_ascii_resp.headers.add_header("Content-Length", arabic_22)
+        non_ascii_resp.read.side_effect = AssertionError("must not read body on non-ASCII Content-Length")
+        with patch("urllib.request.build_opener") as build:
+            build.return_value.open.side_effect = [non_ascii_resp]
+            self.assertEqual(bench.fetch_text(URL), (0, "", ""))
+            non_ascii_resp.read.assert_not_called()
+
+        # Conflicting duplicate Content-Length headers (first matches body, second differs) must fail closed.
+        dup_conflict = response(body)
+        dup_conflict.headers.add_header("Content-Length", str(len(body)))
+        dup_conflict.headers.add_header("Content-Length", "999")
+        dup_conflict.read.side_effect = AssertionError("must not read body on conflicting duplicate Content-Length")
+        with patch("urllib.request.build_opener") as build:
+            build.return_value.open.side_effect = [dup_conflict]
+            self.assertEqual(bench.fetch_text(URL), (0, "", ""))
+            dup_conflict.read.assert_not_called()
+
+        # Positive control: identical duplicate Content-Length headers with ASCII digits succeed.
+        dup_same = response(body)
+        dup_same.headers.add_header("Content-Length", str(len(body)))
+        dup_same.headers.add_header("Content-Length", str(len(body)))
+        with patch("urllib.request.build_opener") as build:
+            build.return_value.open.side_effect = [dup_same]
+            status, _, text = bench.fetch_text(URL)
+            self.assertEqual(status, 200)
+            self.assertEqual(text, body.decode("utf-8"))
+
     def test_denials_and_retry_after_are_not_retried(self):
         for status in [401, 403, 404, 410, 429, 451, 503]:
             headers = {"Retry-After": "60"} if status == 503 else {}

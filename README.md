@@ -72,7 +72,7 @@ When `partial` is true, use `data[0].rows` to see which brands have unavailable 
 
 ## Build an n8n workflow
 
-On self-hosted n8n, install [n8n-nodes-ultrathink-data@2.3.1](https://www.npmjs.com/package/n8n-nodes-ultrathink-data) (zero runtime dependencies, 23 operations including 5 keyless Decision Desk free-sandbox endpoints). Pick **Ultrathink Public Data** and run **Get the UCP Benchmark** with a manual trigger. This reads the saved benchmark without a key. Check its observation date before using the rows. [Import the inactive example](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/blob/v2.3.1/examples/public-benchmark.json).
+On self-hosted n8n, install [n8n-nodes-ultrathink-data@2.3.3](https://www.npmjs.com/package/n8n-nodes-ultrathink-data) (zero runtime dependencies, 23 operations including 5 keyless Decision Desk free-sandbox endpoints). Pick **Ultrathink Public Data** and run **Get the UCP Benchmark** with a manual trigger. This reads the saved benchmark without a key. Check its observation date before using the rows. [Import the inactive example](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/blob/v2.3.3/examples/public-benchmark.json).
 
 For a custom gateway or a saved API key, use **Ultrathink Data Intelligence**. The [workflow examples](n8n_templates) below use built-in HTTP and Code nodes and can be imported separately.
 
@@ -96,12 +96,12 @@ Use this entry with clients that accept a Streamable HTTP server URL. Review the
 }
 ```
 
-For local CLI lookups or desktop clients that require stdio MCP transport, use the standalone [ultrathink-decision-desk@1.7.5](https://www.npmjs.com/package/ultrathink-decision-desk) package via `npx`:
+For local CLI lookups or desktop clients that require stdio MCP transport, use the standalone [ultrathink-decision-desk@1.7.6](https://www.npmjs.com/package/ultrathink-decision-desk) package via `npx`:
 
 ```sh
-npx -y ultrathink-decision-desk@1.7.5 equity NVDA --free --json
-npx -y ultrathink-decision-desk@1.7.5 quote insider-trades NVDA --json
-npx -y ultrathink-decision-desk@1.7.5 compliance Mistral FR --free
+npx -y ultrathink-decision-desk@1.7.6 equity NVDA --free --json
+npx -y ultrathink-decision-desk@1.7.6 quote insider-trades NVDA --json
+npx -y ultrathink-decision-desk@1.7.6 compliance Mistral FR --free
 ```
 
 ```json
@@ -109,7 +109,7 @@ npx -y ultrathink-decision-desk@1.7.5 compliance Mistral FR --free
   "mcpServers": {
     "ultrathink-decision-desk": {
       "command": "npx",
-      "args": ["-y", "ultrathink-decision-desk@1.7.5", "mcp", "--free"]
+      "args": ["-y", "ultrathink-decision-desk@1.7.6", "mcp", "--free"]
     }
   }
 }

@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: daily-hf-parquet-sync
+  cancel-in-progress: false
+
 jobs:
   sync-parquet-feeds:
     runs-on: ubuntu-latest
@@ -21,7 +25,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -106,10 +110,35 @@ jobs:
                           delete_patterns=["ultrathink-*.parquet"],
                           commit_message=f"Daily Parquet sample refresh ({manifest['built_utc']})",
                       )
-                      info = api.dataset_info(repo_id=repo_id)
+                      commit_oid = getattr(commit_info, "oid", None)
+                      info = None
+                      poll_err = None
+                      for poll_idx in range(3):
+                          try:
+                              info = (
+                                  api.dataset_info(repo_id=repo_id, revision=commit_oid)
+                                  if commit_oid
+                                  else api.dataset_info(repo_id=repo_id)
+                              )
+                              poll_err = None
+                          except Exception as exc:
+                              info = None
+                              poll_err = exc
+                          else:
+                              siblings = {getattr(s, "rfilename", "") for s in (getattr(info, "siblings", None) or [])}
+                              if (
+                                  info
+                                  and getattr(info, "id", "") == repo_id
+                                  and (not commit_oid or getattr(info, "sha", None) == commit_oid)
+                                  and "data/train-00000-of-00001.parquet" in siblings
+                              ):
+                                  break
+                          if poll_idx < 2:
+                              time.sleep(2)
+                      if poll_err is not None:
+                          raise poll_err
                       if not info or getattr(info, "id", "") != repo_id:
                           raise RuntimeError(f"dataset_info verification mismatch for {repo_id}")
-                      commit_oid = getattr(commit_info, "oid", None)
                       if commit_oid and getattr(info, "sha", None) != commit_oid:
                           raise RuntimeError(f"dataset_info commit sha mismatch for {repo_id}: {getattr(info, 'sha', None)} != {commit_oid}")
                       siblings = {getattr(s, "rfilename", "") for s in (getattr(info, "siblings", None) or [])}

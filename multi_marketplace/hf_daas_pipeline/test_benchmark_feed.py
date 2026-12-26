@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -155,6 +156,75 @@ class BenchmarkFeed(unittest.TestCase):
         self.assertEqual(manifest["live_passed"], 0)
         self.assertEqual(manifest["live_total"], len(feeds.FEEDS))
         self.assertEqual(manifest["benchmark_status"], "PASS")
+
+    def test_normalize_for_parquet_handles_mixed_scalar_types_without_arrow_type_error(self):
+        rows = [
+            {"id": 101, "flag": True, "mixed_bool_int": True, "num": 1, "clean_bool": True, "nested_or_scalar": {"a": 1}},
+            {"id": "A-102", "flag": "yes", "mixed_bool_int": 2, "num": 2.5, "clean_bool": False, "nested_or_scalar": 42},
+            {"id": None, "flag": None, "mixed_bool_int": None, "num": None, "clean_bool": None, "nested_or_scalar": None},
+        ]
+        df = feeds.normalize_for_parquet(rows)
+        pq_path = self.base / "mixed.parquet"
+        df.to_parquet(pq_path, index=False, engine="pyarrow", compression="snappy")
+        table = pq.read_table(pq_path)
+        self.assertEqual(table.num_rows, 3)
+        self.assertEqual(table.column("id").to_pylist(), ["101", "A-102", None])
+        self.assertEqual(table.column("flag").to_pylist(), ["True", "yes", None])
+        self.assertEqual(table.column("mixed_bool_int").to_pylist(), ["True", "2", None])
+        self.assertEqual(table.column("nested_or_scalar").to_pylist(), ['{"a": 1}', "42", None])
+        # Homogeneous numeric (int+float) and boolean columns stay strongly typed.
+        self.assertEqual(str(table.column("num").type), "double")
+        self.assertEqual(str(table.column("clean_bool").type), "bool")
+
+    def test_per_feed_timeout_does_not_block_healthy_feeds_or_manifest_emission(self):
+        data = sample()
+        self.source.write_text(json.dumps(data), encoding="utf-8")
+        out = self.output.parent
+        release_hung = threading.Event()
+        hung_finished = threading.Event()
+        self.addCleanup(release_hung.set)
+
+        slow_feed = feeds.FEEDS[0]
+        fast_feed = feeds.FEEDS[1]
+
+        def fake_load(slug):
+            if slug == slow_feed["actor_slug"]:
+                def _hung(_cfg):
+                    try:
+                        release_hung.wait(timeout=5)
+                        return []
+                    finally:
+                        hung_finished.set()
+                return SimpleNamespace(collect_records=_hung)
+            return SimpleNamespace(collect_records=lambda cfg: [{"id": "ok-1", "count": 7}])
+
+        with patch.multiple(
+            feeds,
+            ROOT=self.base,
+            OUT_DIR=out,
+            FEEDS=[slow_feed, fast_feed],
+            FEED_TIMEOUT_SECONDS=0.08,
+        ), patch.object(feeds, "load_actor_module", side_effect=fake_load), \
+           patch.object(sys, "argv", ["test", "--allow-partial", "--min-live-feeds", "1"]), \
+           redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            feeds.main()
+            self.assertFalse(hung_finished.is_set(), "main() must return before hung worker unblocks")
+            release_hung.set()
+            self.assertTrue(hung_finished.wait(timeout=2))
+
+        manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+        self.assertEqual(manifest["live_passed"], 1)
+        self.assertEqual(manifest["live_total"], 2)
+        self.assertEqual(manifest["benchmark_status"], "PASS")
+        by_slug = {f["dataset_slug"]: f for f in manifest["feeds"]}
+        self.assertEqual(by_slug[slow_feed["dataset_slug"]]["status"], "TIMEOUT")
+        self.assertEqual(by_slug[fast_feed["dataset_slug"]]["status"], "PASS")
+        self.assertTrue((out / fast_feed["dataset_slug"] / "data" / "train-00000-of-00001.parquet").exists())
+
+    def test_dataset_card_mentions_tempo_mpp_and_x402(self):
+        card = feeds.render_dataset_card(feeds.FEEDS[0], 5, [("id", "string")], "2026-12-26T00:00:00Z")
+        self.assertIn("Tempo MPP", card)
+        self.assertIn("Base/Solana USDC", card)
 
 
 if __name__ == "__main__":
